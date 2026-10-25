@@ -459,8 +459,8 @@ label zom_cuddle_start:
         or (zom_cuddle.DEBUG_MODE and zom_cuddle.DEBUG_HAS_CUDDLED and zom_cuddle.DEBUG_MINUTES_CUDDLED >= 60)
     ):
         n 4kwmbgl "I was wondering when you were gonna ask."
-        n 5kwmssl "I always have time to cuddle with you,{w=0.5}{nw}"
-        extend 5klldvl " dummy."
+        n 5kwmssl "You sure {i}love{/i} cuddling with me,{w=0.67}{nw}"
+        extend 5klldvl " don't you,{w=0.4} [chosen_tease]?"
         n 2kwmbgl "Just let me get changed first,{w=0.5}{nw}"
         extend 2uwlcsl " 'kay?"
 
@@ -474,17 +474,17 @@ label zom_cuddle_start:
         n 5ktrdvf "If you really want to...{w=0.75}{nw}"
         extend 1kwmssf " I guess that's fine."
         n 2kllsmf "Just...{w=1}{nw}"
-        extend 1kwmcsf " can I get changed first?"
+        extend 1kwmcsf " I'm gonna get changed first..."
 
     else:
         n 1uskemlesh "W-{w=0.2}what!?{w=0.75}{nw}"
-        extend 1cnmemfsbl " [player_initial]-{w=0.2}[player],{w=0.2} Y-{w=0.2}you want to..."
+        extend 1cnmemfsbl " [player_initial]-{w=0.2}[player],{w=0.2} y-{w=0.2}you want to..."
         n 2fcsunfsbl "..."
         n 2ccsunfsbl "..."
         n 2fcsupfsbl "Ugh...{w=0.3}{nw}"
         extend 2cdremf " f{w=0.2}-fine!"
         n 5cwmemf "Only because it is you,{w=0.2} okay?"
-        n 4cdlnvl "C-{w=0.2}can I put on something more comfortable first?"
+        n 4cdlnvl "I-{w=0.2}I'm gonna put on something more comfortable first-!"
 
     show black zorder JN_BLACK_ZORDER with Dissolve(0.5)
 
@@ -498,7 +498,7 @@ label zom_cuddle_start:
     play audio clothing_ruffle
 
     $ jnPause(1)
-    n "N-{w=0.2}no peeking!{w=0.75} Ehehe..."
+    n "N-{w=0.2}no peeking!{w=0.75} Hmp..."
 
     $ jnPause(1)
     $ zom_cuddle.wear_cuddle_outfit()
@@ -515,8 +515,8 @@ label zom_cuddle_start:
         or (zom_cuddle.DEBUG_MODE and zom_cuddle.DEBUG_HAS_CUDDLED)
     ):
         n 4klrdvf "..."
-        n 5kwmssf "So,{w=0.5}{nw}"
-        extend 4kwmcsf " what are you waiting for?"
+        n 5kwmssf "Well...?{w=0.5}{nw}"
+        extend 4kwmcsf " What are you waiting for?"
 
     else:
         n 4kllnvf "..."
@@ -569,7 +569,7 @@ label zom_cuddle_start:
                 show zom_cuddle open open tears
 
         show zom_cuddle open open tears
-        n "T-{w=0.2}thanks, you dummy..."
+        n "T-{w=0.2}thanks, [chosen_endearment]..."
 
         show zom_cuddle closed open tears
         n "It...{w=0.5} means a lot to me."
@@ -600,6 +600,15 @@ label zom_cuddle_start:
 
         show zom_cuddle closed cat
         extend " do this more often..."
+
+        show zom_cuddle open closed
+        $ jnPause(6)
+
+        show zom_cuddle open pursed
+        n "Y-{w=0.34}you can let me know when you wanna stop..."
+
+        show zom_cuddle open open
+        n "I might choose to keep you in my arms though,{w=0.99} ehehe!"
 
     show zom_cuddle idle default zorder zom_cuddle.CUDDLE_ZORDER
     $ zom_cuddle.UI_MANAGER.show_ui()
