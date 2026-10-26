@@ -647,12 +647,12 @@ label zom_cuddle_menu:
     menu:
         n "What's up?"
 
-        "Thanks":
+        "Let's stop now.":
             show zom_cuddle open open
             n "N-{w=0.2}no problem."
             jump zom_cuddle_end
 
-        "Nevermind":
+        "Nothing.":
             pass
 
     show zom_cuddle idle default
