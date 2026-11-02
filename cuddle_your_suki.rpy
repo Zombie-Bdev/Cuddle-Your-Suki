@@ -49,18 +49,159 @@ init 10 python in zom_cuddle:
 
     #######################
 
-    # Variable setup
+    # Zorder Variables
     CUDDLE_ZORDER = 7
 
     _UI_ZORDER = 8
 
-    _last_outfit = None
+    class cuddle_manager:
+        """
+        Management class for cuddle variables
+        """
+        def __init__(self):
+            self.last_outfit = None
+            self.cuddle_start_time = None
+            self.player_already_stayed = False
 
-    _cuddle_start_time = None
+            self.kisses_this_session = 0
+            self.consecutive_kisses_this_run = 0
 
-    player_already_stayed = False
+        ##################################################
+        #                                                #
+        # Session Controllers                            #
+        #                                                #
+        ##################################################
 
-    kisses_this_session = 0
+        def session_start(self):
+            """
+            Starts the cuddle session by setting key variables
+            """
+            self.cuddle_start_time = time.time()
+            self.kisses_this_session = 0
+            self.consecutive_kisses_this_run = 0
+
+            return
+
+        def session_end(self):
+            """
+            Ends the cuddle session and updates persistent variables accordingly
+            """
+            self.player_already_stayed = False
+            self.kisses_this_session = 0
+            self.consecutive_kisses_this_run = 0
+
+            # Sanity check #1
+            # Skip updating persistent if we don't have a start time
+            if self.cuddle_start_time is None:
+                jn_utils.log(
+                    _START_TIME_ERROR.format(_CONFIG_VER),
+                    jn_utils.SEVERITY_ERR
+                )
+
+                return
+
+            # Grabs the end time
+            cuddle_end_time = time.time()
+
+            # Calculates the duration of the cuddle session in minutes, and rounds to 2 decimal places
+            cuddle_duration_minutes = round(((cuddle_end_time - self.cuddle_start_time)/60), 2)
+
+            # Sanity check #2
+            # Skip updating persistent if we have a negative cuddle time (somehow) or a cuddle time of over 24hrs
+            if cuddle_duration_minutes <= 0 or cuddle_duration_minutes >= 1440:
+                jn_utils.log(
+                    _BAD_DURATION_ERROR.format(_CONFIG_VER, cuddle_duration_minutes),
+                    jn_utils.SEVERITY_ERR
+                )
+
+                return
+
+            # Adds the duration to the persistent variable
+            persistent._zom_cuddle_suki["minutes_cuddled"] += cuddle_duration_minutes
+
+            # Set our "has_cuddled" variable to true if it isn't already
+            if not persistent._zom_cuddle_suki["natsuki_has_cuddled"]:
+                persistent._zom_cuddle_suki["natsuki_has_cuddled"] = True
+
+            has_cuddled = persistent._zom_cuddle_suki["natsuki_has_cuddled"]
+            minutes_cuddled = persistent._zom_cuddle_suki["minutes_cuddled"]
+            kiss_count = persistent._zom_cuddle_suki["kiss_count"]
+
+            if DEBUG_LOGGING:
+                jn_utils.log(
+                    "Has Cuddled: {0}, Total Cuddled: {1}, Kiss Count {2}".format(has_cuddled, minutes_cuddled, kiss_count)
+                )
+
+            return
+
+        ##################################################
+        #                                                #
+        # Outfit Controllers                             #
+        #                                                #
+        ##################################################
+
+        def save_outfit(self):
+            """
+            Saves Natsuki's outfit so it can be restored after the cuddle session
+            """
+            self.last_outfit = copy.copy(jn_outfits.getOutfit(store.Natsuki.getOutfitName()))
+
+            return
+
+        def restore_outfit(self):
+            """
+            Restores Natsuki's outfit to the saved outfit
+            """
+            try:
+                store.Natsuki.setOutfit(self.last_outfit)
+
+            # If something weird happens, we log it and return
+            except Exception as e:
+                jn_utils.log(
+                    _OUTFIT_RESTORE_ERROR.format(_CONFIG_VER, e),
+                    jn_utils.SEVERITY_ERR
+                )
+
+            return
+
+        @staticmethod
+        def wear_cuddle_outfit():
+            """
+            Defines and sets our cuddle outfit for Natsuki
+            """
+            casual_clothes = jn_outfits.getOutfit("jn_casual_clothes")
+            cuddle_outfit = copy.copy(casual_clothes)
+            cuddle_outfit.hairstyle = jn_outfits.getWearable("jn_hair_wavy")
+            cuddle_outfit.accessory = jn_outfits.getWearable("jn_accessory_hairband_red")
+
+            store.Natsuki.setOutfit(outfit=cuddle_outfit, persist=False)
+
+            return
+
+        ##################################################
+        #                                                #
+        # Kiss Controllers                               #
+        #                                                #
+        ##################################################
+
+        def kiss(self):
+            """
+            Updates persistent and local class variables for kissing Suki
+            """
+
+            persistent._zom_cuddle_suki["kiss_count"] += 1
+            self.kisses_this_session += 1
+            self.consecutive_kisses_this_run += 1
+
+            return
+
+        def end_kiss_run(self):
+            """
+            Resets the consecutive kiss counter
+            """
+            self.consecutive_kisses_this_run = 0
+
+            return
 
     class cuddle_ui_manager:
         """
@@ -129,113 +270,8 @@ init 10 python in zom_cuddle:
             """
             renpy.hide_screen("zom_cuddle_ui")
 
+    SUKI = cuddle_manager()
     UI_MANAGER = cuddle_ui_manager()
-
-    def save_outfit():
-        """
-        Saves Natsuki's outfit so it can be restored after the cuddle sesh :3
-        """
-        global _last_outfit
-
-        _last_outfit = copy.copy(jn_outfits.getOutfit(store.Natsuki.getOutfitName()))
-
-        return
-
-    def wear_cuddle_outfit():
-        """
-        Defines and sets our cuddle outfit for Natsuki
-        """
-        casual_clothes = jn_outfits.getOutfit("jn_casual_clothes")
-        cuddle_outfit = copy.copy(casual_clothes)
-        cuddle_outfit.hairstyle = jn_outfits.getWearable("jn_hair_wavy")
-        cuddle_outfit.accessory = jn_outfits.getWearable("jn_accessory_hairband_red")
-
-        store.Natsuki.setOutfit(outfit=cuddle_outfit, persist=False)
-
-        return
-
-    def restore_outfit():
-        """
-        Restores Natsuki's outfit to the saved outfit
-        """
-        try:
-            store.Natsuki.setOutfit(_last_outfit)
-
-        # If something weird happens, we log it and return
-        except Exception as e:
-            jn_utils.log(
-                _OUTFIT_RESTORE_ERROR.format(_CONFIG_VER, e),
-                jn_utils.SEVERITY_ERR
-            )
-
-            return
-
-        return
-
-    def session_start():
-        """
-        Starts the cuddle session by setting key variables
-        """
-        global _cuddle_start_time
-        global kisses_this_session
-
-        _cuddle_start_time = time.time()
-        kisses_this_session = 0
-
-        return
-
-    def session_end():
-        """
-        Ends the cuddle session and updates persistent variables accordingly
-        """
-
-        global player_already_stayed
-
-        player_already_stayed = False
-
-        # Sanity check #1
-        # Skip updating persistent if we don't have a start time
-        if _cuddle_start_time is None:
-            jn_utils.log(
-                _START_TIME_ERROR.format(_CONFIG_VER),
-                jn_utils.SEVERITY_ERR
-            )
-
-            return
-
-        # Grabs the end time
-        cuddle_end_time = time.time()
-
-        # Calculates the duration of the cuddle session in minutes, and rounds to 2 decimal places
-        cuddle_duration_minutes = round(((cuddle_end_time - _cuddle_start_time)/60), 2)
-
-        # Sanity check #2
-        # Skip updating persistent if we have a negative cuddle time (somehow) or a cuddle time of over 24hrs
-        if cuddle_duration_minutes <= 0 or cuddle_duration_minutes >= 1440:
-            jn_utils.log(
-                _BAD_DURATION_ERROR.format(_CONFIG_VER, cuddle_duration_minutes),
-                jn_utils.SEVERITY_ERR
-            )
-
-            return
-
-        # Adds the duration to the persistent variable
-        persistent._zom_cuddle_suki["minutes_cuddled"] += cuddle_duration_minutes
-
-        # Set our "has_cuddled" variable to true if it isn't already
-        if not persistent._zom_cuddle_suki["natsuki_has_cuddled"]:
-            persistent._zom_cuddle_suki["natsuki_has_cuddled"] = True
-
-        has_cuddled = persistent._zom_cuddle_suki["natsuki_has_cuddled"]
-        minutes_cuddled = persistent._zom_cuddle_suki["minutes_cuddled"]
-        kiss_count = persistent._zom_cuddle_suki["kiss_count"]
-
-        if DEBUG_LOGGING:
-            jn_utils.log(
-                "Has Cuddled: {0}, Total Cuddled: {1}, Kiss Count {2}".format(has_cuddled, minutes_cuddled, kiss_count)
-            )
-
-        return
 
     #######################
     # Time Checks         #
@@ -455,7 +491,7 @@ label zom_cuddle_start:
     $ zom_cuddle_time = persistent._zom_cuddle_suki.get("minutes_cuddled")
     $ zom_has_cuddled = persistent._zom_cuddle_suki.get("natsuki_has_cuddled")
 
-    $ zom_cuddle.save_outfit()
+    $ zom_cuddle.SUKI.save_outfit()
 
     # Beware, these if statements could be classified as a war crime
     # (This is only temporary please dont kill me :D)
@@ -504,10 +540,10 @@ label zom_cuddle_start:
     play audio clothing_ruffle
 
     $ jnPause(1)
-    n "N-{w=0.2}no peeking!{w=0.75} Hmp..."
+    n "N-{w=0.2}no peeking!{w=0.75} Ehehe..."
 
     $ jnPause(1)
-    $ zom_cuddle.wear_cuddle_outfit()
+    $ zom_cuddle.SUKI.wear_cuddle_outfit()
 
     play audio chair_in
     $ jnPause(1.5)
@@ -545,7 +581,7 @@ label zom_cuddle_start:
     hide black with Dissolve(1)
 
     # This starts the cuddle session so we can track and record how long it took
-    $ zom_cuddle.session_start()
+    $ zom_cuddle.SUKI.session_start()
 
     if not zom_has_cuddled or (zom_cuddle.DEBUG_MODE and not zom_cuddle.DEBUG_HAS_CUDDLED):
         $ chosen_endearment = jn_utils.getRandomEndearment()
@@ -657,7 +693,7 @@ label zom_cuddle_menu:
 
         "Let's stop now.":
             # Random 1 in 4 chance for her to ask the player to stay, as long as she hasn't already asked
-            if (random.randint(0, 3) == 0) and not (zom_cuddle.player_already_stayed):
+            if (random.randint(0, 3) == 0) and not (zom_cuddle.SUKI.player_already_stayed):
                 show zom_cuddle open pursed
                 n "Do we have to?"
 
@@ -671,7 +707,7 @@ label zom_cuddle_menu:
                     n "For just a little longer..."
 
                     "Okay.":
-                        $ zom_cuddle.player_already_stayed = True
+                        $ zom_cuddle.SUKI.player_already_stayed = True
 
                         show zom_cuddle open open
                         n "T-{w=0.2}thanks..."
@@ -715,8 +751,7 @@ label zom_cuddle_kiss:
 
     # We increment the kiss count here early, since this label is left early
     # if we jump to zom_cuddle_consecutive_kiss
-    $ persistent._zom_cuddle_suki["kiss_count"] += 1
-    $ zom_cuddle.kisses_this_session += 1
+    $ zom_cuddle.SUKI.kiss()
 
     $ player_initial = jn_utils.getPlayerInitial()
     $ random_response_index = random.randint(0, 2)
@@ -752,6 +787,8 @@ label zom_cuddle_kiss:
     # Then return to the main loop
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
     $ zom_cuddle.UI_MANAGER.set_consecutive_kiss(False)
+
+    $ zom_cuddle.SUKI.end_kiss_run()
 
     hide black with Dissolve(1)
     $ jnPause(1)
@@ -815,7 +852,8 @@ label zom_cuddle_kiss:
 
 label zom_cuddle_consecutive_kiss:
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
-    $ zom_cuddle.kisses_this_session += 1
+    
+    $ zom_cuddle.SUKI.kiss()
 
     # We need to jump here since this label is reached via a jump, nothing to return to.
     jump zom_cuddle_loop
@@ -828,7 +866,7 @@ label zom_cuddle_end:
     hide zom_cuddle
 
     # This ends the cuddle session and updates our persistent variables
-    $ zom_cuddle.session_end()
+    $ zom_cuddle.SUKI.session_end()
 
     $ jnPause(1)
 
@@ -838,7 +876,7 @@ label zom_cuddle_end:
     play audio clothing_ruffle
 
     # Restore previous outfit
-    $ zom_cuddle.restore_outfit()
+    $ zom_cuddle.SUKI.restore_outfit()
 
     $ jnPause(2.5)
     play audio drawer
@@ -850,6 +888,18 @@ label zom_cuddle_end:
     hide black with Dissolve(1)
 
     jump ch30_loop
+
+#####################################
+#                                   #
+# Time Check Labels                 #
+#                                   #
+#####################################
+
+label zom_cuddle_weather_change:
+    pass
+
+label zom_cuddle_music_change:
+    pass
 
 #####################################
 #                                   #
