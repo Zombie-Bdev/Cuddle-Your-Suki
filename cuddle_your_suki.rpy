@@ -852,10 +852,59 @@ label zom_cuddle_kiss:
 
 label zom_cuddle_consecutive_kiss:
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
-    
     $ zom_cuddle.SUKI.kiss()
 
-    # We need to jump here since this label is reached via a jump, nothing to return to.
+    $ player_initial = jn_utils.getPlayerInitial()
+
+    $ random_kiss_sound = random.randint(0, 2)
+    $ random_first_response_chance = random.randint(0, 5)
+
+    if random_kiss_sound == 0:
+        play audio "mod_assets/sfx/zom_cuddle/kiss_high.ogg"
+
+    elif random_kiss_sound == 1:
+        play audio "mod_assets/sfx/zom_cuddle/kiss_low.ogg"
+
+    else:
+        play audio kiss
+
+    #TODO: Chance for response here
+    $ jnPause(0.5)
+
+    if random_first_response_chance == 0:
+        n "[player_initial]-{w=0.2}[player]...!"
+    
+    elif random_first_response_chance == 1:
+        n "...!"
+
+
+    # Here we re-enable the kiss button to be clicked again if she has been kissed 5 or less times
+    # in this consecitive kiss run
+    $ jnPause(0.2)
+
+    if zom_cuddle.SUKI.consecutive_kisses_this_run <= 5:
+        $ zom_cuddle.UI_MANAGER.set_kiss_enabled(True)
+
+    # After two seconds have passed without the button being pressed,
+    # we disable the button and finish the label
+    $ jnPause(2)
+    $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
+
+    $ random_response_index = random.randint(0, 2)
+
+    if zom_cuddle.SUKI.consecutive_kisses_this_run > 4:
+        n ""
+
+
+
+    #TODO: Natsuki responses after done kissing
+
+    $ zom_cuddle.SUKI.end_kiss_run()
+
+    $ zom_cuddle.UI_MANAGER.set_consecutive_kiss(False)
+    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
+
+    # We need to jump here since this label is reached via a jump, nothing to return to
     jump zom_cuddle_loop
 
 label zom_cuddle_end:
