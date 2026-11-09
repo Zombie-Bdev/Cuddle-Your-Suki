@@ -5,7 +5,7 @@ default persistent._zom_cuddle_suki = {
     "kiss_count": 0,
 }
 
-init 10 python in zom_cuddle:
+init 100 python in zom_cuddle:
 
     import store
     import time
@@ -16,6 +16,9 @@ init 10 python in zom_cuddle:
     from store import jn_utils
     from store import jn_plugins
     from store import jn_outfits
+    from store import jn_atmosphere
+    from store import jn_random_music
+    from store import jn_custom_music
 
     _CONFIG_VER = "0.3.0"
 
@@ -38,14 +41,14 @@ init 10 python in zom_cuddle:
 
     # If set to True, conditions will check debug variables instead of Persistent variables
     # Persistent will still be updated normally
-    DEBUG_MODE = True
+    DEBUG_MODE = False
 
     DEBUG_HAS_CUDDLED = True
 
     DEBUG_MINUTES_CUDDLED = 65
 
     # If persistent variables will be logged after each cuddle session
-    DEBUG_LOGGING = False
+    DEBUG_LOGGING = True
 
     #######################
 
@@ -273,6 +276,34 @@ init 10 python in zom_cuddle:
     SUKI = cuddle_manager()
     UI_MANAGER = cuddle_ui_manager()
 
+    def weather_change():
+        store.main_background.checkRedraw()
+        jn_atmosphere.updateSky()
+
+        return
+
+    def random_music_change():
+        if not jn_random_music.getRandomMusicPlayable():
+            return
+
+        available_custom_music = jn_utils.getAllDirectoryFiles(
+            path=jn_custom_music.CUSTOM_MUSIC_DIRECTORY,
+            extension_list=jn_utils.getSupportedMusicFileExtensions()
+        )
+
+        if len(available_custom_music) < 2:
+            return
+
+        music_title = random.choice(filter(lambda track: (jn_custom_music._now_playing not in track), available_custom_music))[0]
+
+        renpy.play(filename=jn_custom_music.getMusicFileRelativePath(file_name=music_title, is_custom=True), channel="music", fadein=2)
+        jn_custom_music._now_playing = music_title
+        renpy.notify("Now playing: {0}".format(jn_custom_music._now_playing.split(".")[0]))
+
+        jn_custom_music._last_music_option = jn_custom_music.JNMusicOptionTypes.random
+
+        return
+
     #######################
     # Time Checks         #
     #######################
@@ -283,7 +314,10 @@ init 10 python in zom_cuddle:
     # We define our own custom time checks here
 
     def cuddle_minute_check():
-        pass
+        #weather_change()
+        #random_music_change()
+
+        return
 
     def cuddle_quarter_hour_check():
         pass
@@ -490,6 +524,8 @@ label zom_cuddle_start:
     $ player_initial = jn_utils.getPlayerInitial()
     $ zom_cuddle_time = persistent._zom_cuddle_suki.get("minutes_cuddled")
     $ zom_has_cuddled = persistent._zom_cuddle_suki.get("natsuki_has_cuddled")
+
+    $ chosen_tease = jn_utils.getRandomTease()
 
     $ zom_cuddle.SUKI.save_outfit()
 
@@ -855,10 +891,19 @@ label zom_cuddle_consecutive_kiss:
     $ zom_cuddle.SUKI.kiss()
 
     $ player_initial = jn_utils.getPlayerInitial()
-
-    $ random_kiss_sound = random.randint(0, 2)
     $ random_first_response_chance = random.randint(0, 5)
 
+    if random_first_response_chance == 0:
+        n "[player_initial]-{w=0.2}[player]...!"
+    
+    elif random_first_response_chance == 1:
+        n "...!"
+
+    $ jnPause(0.5)
+    $ random_kiss_sound = random.randint(0, 2)
+
+    # Chance for different kiss sounds with slightly higher or lower pitch so the sound
+    # isn't repetative
     if random_kiss_sound == 0:
         play audio "mod_assets/sfx/zom_cuddle/kiss_high.ogg"
 
@@ -868,36 +913,71 @@ label zom_cuddle_consecutive_kiss:
     else:
         play audio kiss
 
-    #TODO: Chance for response here
-    $ jnPause(0.5)
-
-    if random_first_response_chance == 0:
-        n "[player_initial]-{w=0.2}[player]...!"
-    
-    elif random_first_response_chance == 1:
-        n "...!"
-
-
     # Here we re-enable the kiss button to be clicked again if she has been kissed 5 or less times
     # in this consecitive kiss run
     $ jnPause(0.2)
-
-    if zom_cuddle.SUKI.consecutive_kisses_this_run <= 5:
+    if zom_cuddle.SUKI.consecutive_kisses_this_run <= 6:
         $ zom_cuddle.UI_MANAGER.set_kiss_enabled(True)
 
     # After two seconds have passed without the button being pressed,
     # we disable the button and finish the label
     $ jnPause(2)
+
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
+
+    # 1/4 chance for Natsuki to kiss the player an extra time
+    $ kiss_chance = random.randint(0, 3)
+    if kiss_chance == 0:
+        jump zom_cuddle_consecutive_kiss
+
+    hide black with Dissolve(1)
+    $ jnPause(1)
+
+    show zom_cuddle open pursed
 
     $ random_response_index = random.randint(0, 2)
 
-    if zom_cuddle.SUKI.consecutive_kisses_this_run > 4:
-        n ""
+    if zom_cuddle.SUKI.consecutive_kisses_this_run >= 6:
+        n "[player_initial]-{w=0.2}[player]..."
 
+        show zom_cuddle closed pursed
+        n "Sorry,{w=1}{nw}"
 
+        show zom_cuddle open pursed
+        extend " I don't think my heart could take any more."
 
-    #TODO: Natsuki responses after done kissing
+    elif (random.choice([True, False])):
+        n "[player]!{w=1}{nw}"
+
+        show zom_cuddle closed pursed
+        extend " Jeez,{w=1}{nw}"
+
+        show zom_cuddle open pursed
+        extend " I need to breathe you know."
+
+    else:
+        n "[player_initial]-{w=0.2}[player]...!"
+
+        show zom_cuddle closed cat
+        n "Jeez,{w=1}{nw}"
+
+        show zom_cuddle open cat
+        extend " someone's flirty today."
+
+        show zom_cuddle open pursed
+        n "D-{w=0.2}don't get me wrong!{w=0.75}{nw}"
+
+        show zom_cuddle closed pursed
+        extend " It's not like...{w=1}{nw}"
+
+        show zom_cuddle open pursed
+        extend " I {i}don't{/i} like it..."
+
+    show zom_cuddle open open
+    n "But...{w=0.5} you must really love me,{w=0.5}{nw}"
+
+    show zom_cuddle open cat
+    extend " kissing me over and over like that..."
 
     $ zom_cuddle.SUKI.end_kiss_run()
 
@@ -905,6 +985,7 @@ label zom_cuddle_consecutive_kiss:
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
 
     # We need to jump here since this label is reached via a jump, nothing to return to
+    show zom_cuddle idle default
     jump zom_cuddle_loop
 
 label zom_cuddle_end:
@@ -937,18 +1018,6 @@ label zom_cuddle_end:
     hide black with Dissolve(1)
 
     jump ch30_loop
-
-#####################################
-#                                   #
-# Time Check Labels                 #
-#                                   #
-#####################################
-
-label zom_cuddle_weather_change:
-    pass
-
-label zom_cuddle_music_change:
-    pass
 
 #####################################
 #                                   #
