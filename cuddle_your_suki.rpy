@@ -11,7 +11,6 @@ init 100 python in zom_cuddle:
     import time
     import copy
     import datetime
-    import random
 
     from store import persistent
     from store import jn_utils
@@ -42,33 +41,21 @@ init 100 python in zom_cuddle:
 
     # If set to True, conditions will check debug variables instead of Persistent variables
     # Persistent will still be updated normally
-    DEBUG_MODE = True
+    DEBUG_MODE = False
 
     DEBUG_HAS_CUDDLED = True
 
     DEBUG_MINUTES_CUDDLED = 65
 
     # If persistent variables will be logged after each cuddle session
-    DEBUG_LOGGING = False
+    DEBUG_LOGGING = True
 
     #######################
 
     # Zorder Variables
     CUDDLE_ZORDER = 7
 
-    HEADPAT_ZORDER = 8
-
-    _UI_ZORDER = 9
-
-
-    ###################################################
-    #                                                 #
-    # CUDDLE MANAGEMENT CLASS                         #
-    #                                                 #
-    # Pretty much all of our functions and            #
-    # variables related to cuddle sessions            #
-    #                                                 #
-    ###################################################
+    _UI_ZORDER = 8
 
     class cuddle_manager:
         """
@@ -78,14 +65,15 @@ init 100 python in zom_cuddle:
             self.last_outfit = None
             self.cuddle_start_time = None
             self.player_already_stayed = False
-            self.headpats_active = False
 
             self.kisses_this_session = 0
             self.consecutive_kisses_this_run = 0
 
-        ###########################
-        # SESSION CONTROLLERS     #
-        ###########################
+        ##################################################
+        #                                                #
+        # Session Controllers                            #
+        #                                                #
+        ##################################################
 
         def session_start(self):
             """
@@ -94,6 +82,8 @@ init 100 python in zom_cuddle:
             self.cuddle_start_time = time.time()
             self.kisses_this_session = 0
             self.consecutive_kisses_this_run = 0
+
+            return
 
         def session_end(self):
             """
@@ -145,15 +135,21 @@ init 100 python in zom_cuddle:
                     "Has Cuddled: {0}, Total Cuddled: {1}, Kiss Count {2}".format(has_cuddled, minutes_cuddled, kiss_count)
                 )
 
-        ###########################
-        # OUTFIT CONTROLLERS      #
-        ###########################
+            return
+
+        ##################################################
+        #                                                #
+        # Outfit Controllers                             #
+        #                                                #
+        ##################################################
 
         def save_outfit(self):
             """
             Saves Natsuki's outfit so it can be restored after the cuddle session
             """
             self.last_outfit = copy.copy(jn_outfits.getOutfit(store.Natsuki.getOutfitName()))
+
+            return
 
         def restore_outfit(self):
             """
@@ -169,6 +165,8 @@ init 100 python in zom_cuddle:
                     jn_utils.SEVERITY_ERR
                 )
 
+            return
+
         @staticmethod
         def wear_cuddle_outfit():
             """
@@ -181,9 +179,13 @@ init 100 python in zom_cuddle:
 
             store.Natsuki.setOutfit(outfit=cuddle_outfit, persist=False)
 
-        ###########################
-        # KISS CONTROLLERS        #
-        ###########################
+            return
+
+        ##################################################
+        #                                                #
+        # Kiss Controllers                               #
+        #                                                #
+        ##################################################
 
         def kiss(self):
             """
@@ -194,27 +196,15 @@ init 100 python in zom_cuddle:
             self.kisses_this_session += 1
             self.consecutive_kisses_this_run += 1
 
+            return
+
         def end_kiss_run(self):
             """
             Resets the consecutive kiss counter
             """
             self.consecutive_kisses_this_run = 0
 
-        ###########################
-        # HEADPAT CONTROLLERS     #
-        ###########################
-
-        def set_active_headpats(self, active):
-            self.headpats_active = active
-
-    ###################################################
-    #                                                 #
-    # UI MANAGEMENT CLASS                             #
-    #                                                 #
-    # Functions and variables related                 #
-    # to managing the UI                              #
-    #                                                 #
-    ###################################################
+            return
 
     class cuddle_ui_manager:
         """
@@ -286,80 +276,13 @@ init 100 python in zom_cuddle:
     SUKI = cuddle_manager()
     UI_MANAGER = cuddle_ui_manager()
 
-    ###################################################
-    #                                                 #
-    # TIME CHECK CLASS & FUNCTIONS                    #
-    #                                                 #
-    ###################################################
-
-    class time_check():
-        """
-        Time check management class
-        """
-
-        def __init__(self):
-            self.time_check_calls = []
-
-        def register_time_check_action(self, callback=None, priority=100):
-            """
-            Registers a callback to this time check object
-
-            IN:
-
-                callback - function: The function to run on this time check
-
-                priority - int: Sort order; lower int runs first
-            """
-            if callback is None:
-                return
-
-            if not callable(callback):
-                return
-
-            if callback in self.time_check_calls:
-                return
-
-            self.time_check_calls.append((callback, priority))
-            self.time_check_calls.sort(key=lambda action: action[1])
-
-        def _run_funcs(self):
-            """
-            Runs all callbacks registered to this time check object
-            """
-            if not self.time_check_calls:
-                return
-
-            for callback, priority in self.time_check_calls:
-                callback()
-
-    MINUTE_CHECK = time_check()
-    QUARTER_HOUR_CHECK = time_check()
-    HALF_HOUR_CHECK = time_check()
-    HOUR_CHECK = time_check()
-
-    def clean_weather_change():
-        """
-        Cleaned up version of vanilla weather change, random quips and desktop notifications are removed
-        """
+    def weather_change():
         store.main_background.checkRedraw()
         jn_atmosphere.updateSky()
 
         return
 
-    QUARTER_HOUR_CHECK.register_time_check_action(
-        clean_weather_change
-    )
-
-    # We make our own music variables here to avoid modifying vanilla vars, this technically adds a bug
-    # but makes sure there are no possible compatability issues.
-    _now_playing = None
-
-    def clean_random_music_change():
-        """
-        Clened up version of vanilla random music change, with quips and other fluff removed.
-        """
-        global _now_playing
-
+    def random_music_change():
         if not jn_random_music.getRandomMusicPlayable():
             return
 
@@ -371,21 +294,39 @@ init 100 python in zom_cuddle:
         if len(available_custom_music) < 2:
             return
 
-        music_title = random.choice(filter(lambda track: (_now_playing not in track), available_custom_music))[0]
+        music_title = random.choice(filter(lambda track: (jn_custom_music._now_playing not in track), available_custom_music))[0]
 
         renpy.play(filename=jn_custom_music.getMusicFileRelativePath(file_name=music_title, is_custom=True), channel="music", fadein=2)
-        _now_playing = music_title
-        renpy.notify("Now playing: {0}".format(_now_playing.split(".")[0]))
+        jn_custom_music._now_playing = music_title
+        renpy.notify("Now playing: {0}".format(jn_custom_music._now_playing.split(".")[0]))
+
+        jn_custom_music._last_music_option = jn_custom_music.JNMusicOptionTypes.random
 
         return
 
-    QUARTER_HOUR_CHECK.register_time_check_action(
-        clean_random_music_change
-    )
+    #######################
+    # Time Checks         #
+    #######################
 
-    # Time check vars
     last_cuddle_minute_check = datetime.datetime.now()
     last_cuddle_hour_check = last_cuddle_minute_check.hour
+
+    # We define our own custom time checks here
+
+    def cuddle_minute_check():
+        #weather_change()
+        #random_music_change()
+
+        return
+
+    def cuddle_quarter_hour_check():
+        pass
+
+    def cuddle_half_hour_check():
+        pass
+
+    def cuddle_hour_check():
+        pass
 
     # Extras option registration
     jn_plugins.registerExtrasOption(
@@ -393,43 +334,6 @@ init 100 python in zom_cuddle:
         visible_if="store.Natsuki.isLove(higher=True)",
         jump_label="zom_cuddle_start"
     )
-
-    ###################################################
-    #                                                 #
-    # HEADPAT FUNCTIONS                               #
-    #                                                 #
-    # Functions are essentially identicle to the      #
-    # ones in script-headpats.rpy                     #
-    # this way we can modify our active area          #
-    # without worrying about vanilla vars             #
-    #                                                 #
-    ###################################################
-
-    _last_mouse_position = None
-    _cursor_in_active_area = False
-    _no_headpats_count = 0
-
-    def _get_mouse_position_changed():
-        """
-        Returns whether the current mouse position has changed compared to the last mouse position given as stored under _last_mouse_position.
-        """
-        if _last_mouse_position is None or _last_mouse_position != renpy.get_mouse_pos():
-            return True
-
-        return False
-
-    def _set_cursor_in_active_area(is_active):
-        """
-        Sets whether the cursor is in the active pat area for Natsuki.__capped_aff_dates.
-        Needed as SetVariable on hovered/unhovered doesn't function properly on mousearea elements; thanks Ren'Py.
-
-        IN:
-            - is_active - bool state to set
-        """
-        global _cursor_in_active_area
-        _cursor_in_active_area = is_active
-
-
 
 #####################################
 #                                   #
@@ -609,50 +513,6 @@ image zom_cuddle tearing up:
         pause 0.1
         "zom_cuddle open closed tears"
 
-image zom_cuddle headpats active:
-    block:
-        choice:
-            "zom_cuddle closed pursed"
-            pause 5
-        
-        choice:
-            "zom_cuddle closed cat"
-            pause 7.5
-
-        choice:
-            "zom_cuddle closed cat"
-            pause 7
-
-        choice:
-            "zom_cuddle closed closed"
-            pause 7.25
-
-        repeat
-
-image zom_cuddle headpats inactive:
-    block:
-        choice:
-            "zom_cuddle open pursed"
-            pause 6
-            "zom_cuddle closed pursed"
-            pause 0.1
-            "zom_cuddle open pursed"
-            pause 5.5
-            "zom_cuddle closed pursed"
-            pause 0.1
-
-        choice:
-            "zom_cuddle open pursed"
-            pause 5
-            "zom_cuddle closed pursed"
-            pause 0.1
-            "zom_cuddle open pursed"
-            pause 5.5
-            "zom_cuddle closed pursed"
-            pause 0.1
-
-        repeat
-
 
 #####################################
 #                                   #
@@ -678,7 +538,7 @@ label zom_cuddle_start:
     ):
         n 4kwmbgl "I was wondering when you were gonna ask."
         n 5kwmssl "You sure {i}love{/i} cuddling with me,{w=0.67}{nw}"
-        extend 5klldvl " don't you?"
+        extend 5klldvl " don't you,{w=0.4} [chosen_tease]?"
         n 2kwmbgl "Just let me get changed first,{w=0.5}{nw}"
         extend 2uwlcsl " 'kay?"
 
@@ -752,10 +612,7 @@ label zom_cuddle_start:
     $ jnPause(1)
     play audio chair_out
 
-    $ jnPause(1.5)
-    play audio clothing_ruffle
-
-    $ jnPause(1)
+    $ jnPause(2.5)
 
     hide black with Dissolve(1)
 
@@ -833,74 +690,36 @@ label zom_cuddle_start:
         show zom_cuddle open open
         n "I might choose to keep you in my arms though,{w=0.99} ehehe!"
 
-    show screen zom_cuddle_headpats
     show zom_cuddle idle default zorder zom_cuddle.CUDDLE_ZORDER
     $ zom_cuddle.UI_MANAGER.show_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
     # FALL THROUGH
 
 label zom_cuddle_loop:
-    
-    #######################
-    # TIME CHECKS         #
-    #######################
-
+    # Run our time checks! This way the weather and music can change
+    # Yeah, I practically copied this from ch30, what about it? :3c
     python:
         _cuddle_now = datetime.datetime.now()
 
-        if zom_cuddle.last_cuddle_minute_check.minute is not _cuddle_now.minute:
-            zom_cuddle.MINUTE_CHECK._run_funcs()
+        if zom_cuddle.last_cuddle_minute_check is not _cuddle_now.minute:
+            zom_cuddle.cuddle_minute_check()
             zom_cuddle.last_cuddle_minute_check = _cuddle_now
 
             if zom_cuddle.last_cuddle_minute_check.minute in (0, 15, 30, 45):
-                zom_cuddle.QUARTER_HOUR_CHECK._run_funcs()
+                zom_cuddle.cuddle_quarter_hour_check()
 
                 if zom_cuddle.last_cuddle_minute_check.minute in (0, 30):
-                    zom_cuddle.HALF_HOUR_CHECK._run_funcs()
+                    zom_cuddle.cuddle_half_hour_check()
 
         if zom_cuddle.last_cuddle_hour_check is not _cuddle_now.hour:
-            zom_cuddle.HOUR_CHECK._run_funcs()
-            zom_cuddle.last_cuddle_hour_check = _cuddle_now.hour
+            zom_cuddle.cuddle_hour_check()
+            zom_cuddle.last_cuddle_hour_check = _now.hour
 
-    #######################
-    # HEADPAT LOGIC       #
-    #######################
-
-    $ current_mouse_position = renpy.get_mouse_pos()
-    $ config.mouse = {"default": [("mod_assets/extra/headpats/headpats_active_cursor.png", 24, 24)]} if zom_cuddle._cursor_in_active_area else None
-
-    if zom_cuddle._cursor_in_active_area and zom_cuddle._get_mouse_position_changed():
-        python:
-            zom_cuddle.SUKI.set_active_headpats(True)
-            global _last_mouse_position
-            zom_cuddle._no_headpats_count = 0
-            zom_cuddle._last_mouse_position = current_mouse_position
-
-        play audio headpat
-        show headpats_effect_popup zorder zom_cuddle.HEADPAT_ZORDER
-        show zom_cuddle headpats active
-        $ jnPause(0.75)
-        hide headpats_effect_popup
-
-        # TODO: ADD DIALOGUE
-
-    # If the mouse position has not changed or is not in the active area, we increment _no_headpats_count
-    # and prepare to return to the main loop
-    elif zom_cuddle.SUKI.headpats_active:
-        $ zom_cuddle._no_headpats_count += 1
-
-        if zom_cuddle._no_headpats_count >= 8:
-            $ zom_cuddle.SUKI.set_active_headpats(False)
-            show zom_cuddle idle default
-            
-        else:
-            show zom_cuddle headpats inactive
 
     $ jnPause(1)
     jump zom_cuddle_loop
 
 label zom_cuddle_menu:
-    hide screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.hide_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
 
@@ -948,21 +767,10 @@ label zom_cuddle_menu:
                         jump zom_cuddle_end
 
             else:
+                show zom_cuddle open open
+                n "Awee-{w=0.2} fine."
                 show zom_cuddle open pursed
-                n "Already?"
-
-                show zom_cuddle closed pursed
-                n "..."
-
-                show zom_cuddle open pursed
-                n "F-{w=0.2}fine,{w=0.5}{nw}"
-
-                show zom_cuddle open cat
-                extend " just let me know when you want to hold me again,{w=0.5}{nw}"
-
-                show zom_cuddle closed cat
-                extend " you dummy."
-
+                n "I'll miss your warmth..."
                 jump zom_cuddle_end
 
         "Nothing.":
@@ -970,14 +778,12 @@ label zom_cuddle_menu:
 
     show zom_cuddle idle default
 
-    show screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.show_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
 
     return
 
 label zom_cuddle_kiss:
-    hide screen zom_cuddle_headpats
     # Disable the buttons so they cant be clicked mid-dialogue
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
 
@@ -1078,7 +884,6 @@ label zom_cuddle_kiss:
 
     show zom_cuddle idle default
 
-    show screen zom_cuddle_headpats
     # Re-enable the buttons before we return to the main loop
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
     return
@@ -1150,7 +955,7 @@ label zom_cuddle_consecutive_kiss:
         extend " Jeez,{w=1}{nw}"
 
         show zom_cuddle open pursed
-        extend " I need to breathe you know."
+        extend " I need to breathe, you know."
 
     else:
         n "[player_initial]-{w=0.2}[player]...!"
@@ -1178,7 +983,6 @@ label zom_cuddle_consecutive_kiss:
 
     $ zom_cuddle.SUKI.end_kiss_run()
 
-    show screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.set_consecutive_kiss(False)
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
 
@@ -1187,7 +991,6 @@ label zom_cuddle_consecutive_kiss:
     jump zom_cuddle_loop
 
 label zom_cuddle_end:
-    hide screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.UI_MANAGER.hide_ui()
 
@@ -1199,7 +1002,7 @@ label zom_cuddle_end:
 
     $ jnPause(1)
 
-    n "Actually, let me get back into my other clothes..."
+    n "Let me get back into my other clothes then..."
 
     $ jnPause(2.5)
     play audio clothing_ruffle
@@ -1260,12 +1063,3 @@ screen zom_cuddle_ui():
                         Function(renpy.call, "zom_cuddle_kiss"),
                         SensitiveIf(zom_cuddle.UI_MANAGER.get_kiss_enabled())
                     ]
-
-screen zom_cuddle_headpats():
-    zorder zom_cuddle.CUDDLE_ZORDER
-
-    mousearea:
-        area (406, 0, 465, 200)
-        hovered Function(zom_cuddle._set_cursor_in_active_area, True)
-        unhovered Function(zom_cuddle._set_cursor_in_active_area, False)
-        focus_mask None
