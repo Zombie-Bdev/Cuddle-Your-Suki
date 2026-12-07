@@ -20,8 +20,9 @@ init 100 python in zom_cuddle:
     from store import jn_atmosphere
     from store import jn_random_music
     from store import jn_custom_music
+    from store import config
 
-    _CONFIG_VER = "0.3.0"
+    _CONFIG_VER = "0.6.0"
 
     # Errors
     _START_TIME_ERROR = (
@@ -207,6 +208,9 @@ init 100 python in zom_cuddle:
         def set_active_headpats(self, active):
             self.headpats_active = active
 
+            if self.headpats_active == False:
+                config.mouse = None 
+
     ###################################################
     #                                                 #
     # UI MANAGEMENT CLASS                             #
@@ -360,6 +364,10 @@ init 100 python in zom_cuddle:
         """
         global _now_playing
 
+        if "jn_music_playlists" in globals():
+            if jn_music_playlists.active:
+                return
+
         if not jn_random_music.getRandomMusicPlayable():
             return
 
@@ -489,6 +497,40 @@ image zom_cuddle open pursed = "mod_assets/natsuki/cuddle/eyes_open_mouth_pursed
 # Eyes closed, mouth pursed
 image zom_cuddle closed pursed = "mod_assets/natsuki/cuddle/eyes_closed_mouth_pursed.png"
 
+#######################
+# Headpats Popup      #
+#######################
+
+# Transform so the headpat effect shows up at the right ypos
+transform zom_cuddle_yoffset:
+    ypos -100
+
+# Similar to headpats_effect_popup with 
+image zom_cuddle_headpats_popup:
+    block:
+        choice:
+            "mod_assets/extra/headpats/headpat_poof_a.png"
+            xpos 200
+            ease 0.33 alpha 1.0 yoffset -30
+        choice:
+            "mod_assets/extra/headpats/headpat_poof_b.png"
+            xpos -200
+            ease 0.33 alpha 1.0 yoffset -30
+        choice:
+            "mod_assets/extra/headpats/headpat_poof_c.png"
+            xpos -200
+            ease 0.33 alpha 1.0 yoffset -30
+        choice:
+            "mod_assets/extra/headpats/headpat_poof_d.png"
+            xpos -200
+            ease 0.33 alpha 1.0 yoffset -30
+        choice:
+            "mod_assets/extra/headpats/headpat_poof_e.png"
+            xpos 200
+            ease 0.33 alpha 1.0 yoffset -30
+
+    snap_popup_fadeout
+
 ##################
 # Idle Blocks    #
 ##################
@@ -613,43 +655,26 @@ image zom_cuddle headpats active:
     block:
         choice:
             "zom_cuddle closed pursed"
-            pause 5
         
         choice:
             "zom_cuddle closed cat"
-            pause 7.5
 
         choice:
             "zom_cuddle closed cat"
-            pause 7
 
         choice:
             "zom_cuddle closed closed"
-            pause 7.25
-
-        repeat
 
 image zom_cuddle headpats inactive:
     block:
-        choice:
-            "zom_cuddle open pursed"
-            pause 6
-            "zom_cuddle closed pursed"
-            pause 0.1
-            "zom_cuddle open pursed"
-            pause 5.5
-            "zom_cuddle closed pursed"
-            pause 0.1
-
-        choice:
-            "zom_cuddle open pursed"
-            pause 5
-            "zom_cuddle closed pursed"
-            pause 0.1
-            "zom_cuddle open pursed"
-            pause 5.5
-            "zom_cuddle closed pursed"
-            pause 0.1
+        "zom_cuddle open pursed"
+        pause 2.7
+        "zom_cuddle closed pursed"
+        pause 0.1
+        "zom_cuddle open pursed"
+        pause 3
+        "zom_cuddle closed pursed"
+        pause 0.1
 
         repeat
 
@@ -877,10 +902,10 @@ label zom_cuddle_loop:
             zom_cuddle._last_mouse_position = current_mouse_position
 
         play audio headpat
-        show headpats_effect_popup zorder zom_cuddle.HEADPAT_ZORDER
+        show zom_cuddle_headpats_popup at zom_cuddle_yoffset zorder zom_cuddle.HEADPAT_ZORDER
         show zom_cuddle headpats active
         $ jnPause(0.75)
-        hide headpats_effect_popup
+        hide zom_cuddle_headpats_popup
 
         # TODO: ADD DIALOGUE
 
@@ -889,13 +914,13 @@ label zom_cuddle_loop:
     elif zom_cuddle.SUKI.headpats_active:
         $ zom_cuddle._no_headpats_count += 1
 
-        if zom_cuddle._no_headpats_count >= 8:
+        if zom_cuddle._no_headpats_count == 1:
+            show zom_cuddle headpats inactive
+
+        elif zom_cuddle._no_headpats_count >= 8:
             $ zom_cuddle.SUKI.set_active_headpats(False)
             show zom_cuddle idle default
             
-        else:
-            show zom_cuddle headpats inactive
-
     $ jnPause(1)
     jump zom_cuddle_loop
 
@@ -903,6 +928,7 @@ label zom_cuddle_menu:
     hide screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.hide_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
+    $ zom_cuddle.SUKI.set_active_headpats(False)
 
     show zom_cuddle open closed
     menu:
@@ -980,6 +1006,7 @@ label zom_cuddle_kiss:
     hide screen zom_cuddle_headpats
     # Disable the buttons so they cant be clicked mid-dialogue
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
+    $ zom_cuddle.SUKI.set_active_headpats(False)
 
     # We increment the kiss count here early, since this label is left early
     # if we jump to zom_cuddle_consecutive_kiss
@@ -1265,7 +1292,7 @@ screen zom_cuddle_headpats():
     zorder zom_cuddle.CUDDLE_ZORDER
 
     mousearea:
-        area (406, 0, 465, 200)
+        area (306, 0, 565, 200)
         hovered Function(zom_cuddle._set_cursor_in_active_area, True)
         unhovered Function(zom_cuddle._set_cursor_in_active_area, False)
         focus_mask None
