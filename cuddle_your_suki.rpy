@@ -727,7 +727,7 @@ label zom_cuddle_start:
         n 2fcsupfsbl "Ugh...{w=0.3}{nw}"
         extend 2cdremf " f{w=0.2}-fine!"
         n 5cwmemf "Only because it is you,{w=0.2} okay?"
-        n 4cdlnvl "I-{w=0.2}I'm gonna put on something more comfortable first-!"
+        n 4cdlnvl "I-{w=0.2}I'm just gonna put on something more comfortable first-!"
 
     show black zorder JN_BLACK_ZORDER with Dissolve(0.5)
 
@@ -741,7 +741,11 @@ label zom_cuddle_start:
     play audio clothing_ruffle
 
     $ jnPause(1)
-    n "N-{w=0.2}no peeking!{w=0.75} Ehehe..."
+    if zom_has_cuddled:
+        n "N-{w=0.2}no peeking!{w=0.75} Ehehe..."
+    
+    else:
+        n "N-{w=0.2}no peeking!{w=0.75} Hmph..."
 
     $ jnPause(1)
     $ zom_cuddle.SUKI.wear_cuddle_outfit()
@@ -930,6 +934,8 @@ label zom_cuddle_menu:
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
 
+    $ chosen_tease = jn_utils.getRandomTease()
+
     show zom_cuddle open closed
     menu:
         n "What's up?"
@@ -962,7 +968,7 @@ label zom_cuddle_menu:
                         extend " means a lot to me."
 
                         show zom_cuddle open cat
-                        n "Now,{w=0.2} where were we?"
+                        n "Now hold me tighter already,{w=0.2} [chosen_tease]."
 
                     "Sorry, I can't right now.":
                         show zom_cuddle open closed
@@ -971,9 +977,7 @@ label zom_cuddle_menu:
                         show zom_cuddle open cat
                         n "But you're holding me for twice as long next time to make up for it."
 
-                        jump zom_cuddle_end
-
-            else:
+            elif (random.choice([True, False])):
                 show zom_cuddle open pursed
                 n "Already?"
 
@@ -989,7 +993,17 @@ label zom_cuddle_menu:
                 show zom_cuddle closed cat
                 extend " you dummy."
 
-                jump zom_cuddle_end
+            else:
+                show zom_cuddle open pursed
+                n "Awee-{w=0.5}{nw}"
+
+                show zom_cuddle open open
+                extend " fine."
+
+                show zom_cuddle open cat
+                n "I'll miss your warmth..."
+
+            jump zom_cuddle_end
 
         "Nothing.":
             pass
@@ -1177,7 +1191,7 @@ label zom_cuddle_consecutive_kiss:
         extend " Jeez,{w=1}{nw}"
 
         show zom_cuddle open pursed
-        extend " I need to breathe you know."
+        extend " I need to breathe, you know."
 
     else:
         n "[player_initial]-{w=0.2}[player]...!"
@@ -1226,7 +1240,7 @@ label zom_cuddle_end:
 
     $ jnPause(1)
 
-    n "Actually, let me get back into my other clothes..."
+    n "Let me get back into my other clothes then..."
 
     $ jnPause(2.5)
     play audio clothing_ruffle
