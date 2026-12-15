@@ -211,6 +211,8 @@ init 100 python in zom_cuddle:
             if self.headpats_active == False:
                 config.mouse = None 
 
+    SUKI = cuddle_manager()
+
     ###################################################
     #                                                 #
     # UI MANAGEMENT CLASS                             #
@@ -226,6 +228,7 @@ init 100 python in zom_cuddle:
         """
         def __init__(self):
             self.talk_enabled = False
+            self.music_enabled = False
             self.kiss_enabled = False
             self.consecutive_kiss = False
 
@@ -234,6 +237,7 @@ init 100 python in zom_cuddle:
             Sets the enabled state of both buttons
             """
             self.talk_enabled = state
+            self.music_enabled = state
             self.kiss_enabled = state
 
         def set_talk_enabled(self, state):
@@ -242,11 +246,11 @@ init 100 python in zom_cuddle:
             """
             self.talk_enabled = state
 
-        def get_talk_enabled(self):
+        def set_music_enabled(self, state):
             """
-            Gets the enabled state of the talk button
+            Sets the enabled state of the music button
             """
-            return self.talk_enabled
+            self.music_enabled = state
 
         def set_kiss_enabled(self, state):
             """
@@ -254,24 +258,12 @@ init 100 python in zom_cuddle:
             """
             self.kiss_enabled = state
 
-        def get_kiss_enabled(self):
-            """
-            Gets the enabled state of the talk button
-            """
-            return self.kiss_enabled
-
         def set_consecutive_kiss(self, state):
             """
             Sets if consecutive kiss is enabled, overwrites regular kiss button, but needs
             kiss_enabled to be true for the button to be clicked
             """
             self.consecutive_kiss = state
-
-        def get_consecutive_kiss(self):
-            """
-            Gets if consecutive kiss is enabled, overwrites regular kiss button
-            """
-            return self.consecutive_kiss
 
         @staticmethod
         def show_ui():
@@ -287,7 +279,6 @@ init 100 python in zom_cuddle:
             """
             renpy.hide_screen("zom_cuddle_ui")
 
-    SUKI = cuddle_manager()
     UI_MANAGER = cuddle_ui_manager()
 
     ###################################################
@@ -678,6 +669,68 @@ image zom_cuddle headpats inactive:
 
         repeat
 
+#####################################
+#                                   #
+# UI                                #
+#                                   #
+#####################################
+
+screen zom_cuddle_ui():
+    zorder zom_cuddle._UI_ZORDER
+
+    # Options
+    style_prefix "hkb"
+    vbox:
+        xpos 1000
+        ypos 300
+
+        textbutton _("Hey {0}...".format(n_name)):
+            style "hkbd_option"
+            action [
+                Function(renpy.call, "zom_cuddle_menu"),
+                SensitiveIf(zom_cuddle.UI_MANAGER.talk_enabled)
+            ]
+
+        # I'm not smart enough to get this to work with music playlists D:
+        # Safely checks if the music playlists submod is installed and active
+        # If it is not, we show the music button
+        if not getattr(jn_music_playlists, "active", False):
+            textbutton _("Music"):
+                style "hkbd_option"
+                action [
+                    Function(renpy.call, "zom_cuddle_music_menu"),
+                    SensitiveIf(zom_cuddle.UI_MANAGER.music_enabled)
+                ]
+
+        if (
+            persistent._zom_cuddle_suki.get("minutes_cuddled") >= 60
+            or zom_cuddle.DEBUG_MODE
+            and zom_cuddle.DEBUG_MINUTES_CUDDLED >=60
+        ):
+            if zom_cuddle.UI_MANAGER.consecutive_kiss:
+                textbutton _("Kiss"):
+                    style "hkbd_option"
+                    action [
+                        Function(renpy.jump, "zom_cuddle_consecutive_kiss"),
+                        SensitiveIf(zom_cuddle.UI_MANAGER.kiss_enabled)
+                    ]
+
+            else:
+                textbutton _("Kiss"):
+                    style "hkbd_option"
+                    action [
+                        Function(renpy.call, "zom_cuddle_kiss"),
+                        SensitiveIf(zom_cuddle.UI_MANAGER.kiss_enabled)
+                    ]
+
+screen zom_cuddle_headpats():
+    zorder zom_cuddle.CUDDLE_ZORDER
+
+    mousearea:
+        area (306, 0, 565, 200)
+        hovered Function(zom_cuddle._set_cursor_in_active_area, True)
+        unhovered Function(zom_cuddle._set_cursor_in_active_area, False)
+        focus_mask None
 
 #####################################
 #                                   #
@@ -863,12 +916,14 @@ label zom_cuddle_start:
         n "I might choose to keep you in my arms though,{w=0.99} ehehe!"
 
     show screen zom_cuddle_headpats
-    show zom_cuddle idle default zorder zom_cuddle.CUDDLE_ZORDER
-    $ zom_cuddle.UI_MANAGER.show_ui()
-    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
+    show zom_cuddle idle default
     # FALL THROUGH
 
 label zom_cuddle_loop:
+    if not renpy.get_screen("zom_cuddle_ui"):
+        $ zom_cuddle.UI_MANAGER.show_ui()
+
+    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
     
     #######################
     # TIME CHECKS         #
@@ -914,7 +969,6 @@ label zom_cuddle_loop:
         # TODO: ADD DIALOGUE
 
     # If the mouse position has not changed or is not in the active area, we increment _no_headpats_count
-    # and prepare to return to the main loop
     elif zom_cuddle.SUKI.headpats_active:
         $ zom_cuddle._no_headpats_count += 1
 
@@ -929,14 +983,13 @@ label zom_cuddle_loop:
     jump zom_cuddle_loop
 
 label zom_cuddle_menu:
-    hide screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.hide_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
 
     $ chosen_tease = jn_utils.getRandomTease()
 
-    show zom_cuddle open closed
+    show zom_cuddle idle wait
     menu:
         n "What's up?"
 
@@ -969,6 +1022,8 @@ label zom_cuddle_menu:
 
                         show zom_cuddle open cat
                         n "Now hold me tighter already,{w=0.2} [chosen_tease]."
+
+                        return
 
                     "Sorry, I can't right now.":
                         show zom_cuddle open closed
@@ -1010,15 +1065,10 @@ label zom_cuddle_menu:
 
     show zom_cuddle idle default
 
-    show screen zom_cuddle_headpats
-    $ zom_cuddle.UI_MANAGER.show_ui()
-    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
-
     return
 
 label zom_cuddle_kiss:
-    hide screen zom_cuddle_headpats
-    # Disable the buttons so they cant be clicked mid-dialogue
+    # Disable the buttons so they can't be clicked mid-dialogue
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
 
@@ -1119,9 +1169,6 @@ label zom_cuddle_kiss:
 
     show zom_cuddle idle default
 
-    show screen zom_cuddle_headpats
-    # Re-enable the buttons before we return to the main loop
-    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
     return
 
 label zom_cuddle_consecutive_kiss:
@@ -1219,9 +1266,7 @@ label zom_cuddle_consecutive_kiss:
 
     $ zom_cuddle.SUKI.end_kiss_run()
 
-    show screen zom_cuddle_headpats
     $ zom_cuddle.UI_MANAGER.set_consecutive_kiss(False)
-    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(True)
 
     # We need to jump here since this label is reached via a jump, nothing to return to
     show zom_cuddle idle default
@@ -1257,56 +1302,263 @@ label zom_cuddle_end:
     $ jnPause(2.5)
     hide black with Dissolve(1)
 
+    $ Natsuki.resetLastTopicCall()
+    $ Natsuki.resetLastIdleCall()
     jump ch30_loop
 
-#####################################
-#                                   #
-# UI                                #
-#                                   #
-#####################################
+# Man, I just keep stealing vanilla code, huh
+# (Im sorry its the easiest way to have my own custom dialogue and animations,
+# while ALSO killing that damn music player)
+# TODO: Swap out vanilla dialogue
+label zom_cuddle_music_menu:
+    $ zom_cuddle.UI_MANAGER.hide_ui()
+    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
+    $ zom_cuddle.SUKI.set_active_headpats(False)
 
-screen zom_cuddle_ui():
-    zorder zom_cuddle._UI_ZORDER
+    python:
+        success = False
 
-    # Options
-    style_prefix "hkb"
-    vbox:
-        xpos 1000
-        ypos 300
+        if not jn_utils.createDirectoryIfNotExists(jn_custom_music.CUSTOM_MUSIC_DIRECTORY):
+            custom_music_options = [jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt=music_file[0].split(".")[0],
+                option_type=jn_custom_music.JNMusicOptionTypes.custom,
+                file_name=music_file[0]
+            ) for music_file in jn_utils.getAllDirectoryFiles(
+                path=jn_custom_music.CUSTOM_MUSIC_DIRECTORY,
+                extension_list=jn_utils.getSupportedMusicFileExtensions()            
+            )]
+            custom_music_options.sort()
 
-        textbutton _("Hey {0}...".format(n_name)):
-            style "hkbd_option"
-            action [
-                Function(renpy.call, "zom_cuddle_menu"),
-                SensitiveIf(zom_cuddle.UI_MANAGER.get_talk_enabled())
-            ]
+            # Add random option if we have more than one potential track for Nat to pick
+            if len(custom_music_options) > 1:
+                custom_music_options.insert(0, jn_custom_music.JNCustomMusicSelectionOption(
+                    display_prompt="You pick!",
+                    option_type=jn_custom_music.JNMusicOptionTypes.random,
+                    file_name=None
+                ))
 
-        if (
-            persistent._zom_cuddle_suki.get("minutes_cuddled") >= 60
-            or zom_cuddle.DEBUG_MODE
-            and zom_cuddle.DEBUG_MINUTES_CUDDLED >=60
-        ):
-            if zom_cuddle.UI_MANAGER.get_consecutive_kiss():
-                textbutton _("Kiss"):
-                    style "hkbd_option"
-                    action [
-                        Function(renpy.jump, "zom_cuddle_consecutive_kiss"),
-                        SensitiveIf(zom_cuddle.UI_MANAGER.get_kiss_enabled())
-                    ]
+            # Add the clubroom daytime music
+            custom_music_options.insert(1, jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="Strawberry daydream",
+                option_type=jn_custom_music.JNMusicOptionTypes.bgm,
+                file_name="strawberry_daydream.ogg"
+            ))
 
-            else:
-                textbutton _("Kiss"):
-                    style "hkbd_option"
-                    action [
-                        Function(renpy.call, "zom_cuddle_kiss"),
-                        SensitiveIf(zom_cuddle.UI_MANAGER.get_kiss_enabled())
-                    ]
+            # Add the clubroom nighttime music
+            custom_music_options.insert(2, jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="Stars that shimmer",
+                option_type=jn_custom_music.JNMusicOptionTypes.bgm,
+                file_name="stars_that_shimmer.ogg"
+            ))
 
-screen zom_cuddle_headpats():
-    zorder zom_cuddle.CUDDLE_ZORDER
+            # Add the classic music
+            custom_music_options.insert(3, jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="Just Natsuki",
+                option_type=jn_custom_music.JNMusicOptionTypes.bgm,
+                file_name="just_natsuki.ogg"
+            ))
 
-    mousearea:
-        area (306, 0, 565, 200)
-        hovered Function(zom_cuddle._set_cursor_in_active_area, True)
-        unhovered Function(zom_cuddle._set_cursor_in_active_area, False)
-        focus_mask None
+            # Add the space classroom (Act 3) music
+            custom_music_options.insert(4, jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="Space classroom",
+                option_type=jn_custom_music.JNMusicOptionTypes.bgm,
+                file_name="space_classroom.ogg"
+            ))
+
+            # Add holiday music if unlocked
+            if persistent._jn_event_completed_count > 0 and Natsuki.isNormal(higher=True):
+                custom_music_options.insert(4, jn_custom_music.JNCustomMusicSelectionOption(
+                    display_prompt="Vacation!",
+                    option_type=jn_custom_music.JNMusicOptionTypes.bgm,
+                    file_name="vacation.ogg"
+                ))
+
+            custom_music_options.append(jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="Default",
+                option_type=jn_custom_music.JNMusicOptionTypes.location,
+                file_name=None
+            ))
+            custom_music_options.append(jn_custom_music.JNCustomMusicSelectionOption(
+                display_prompt="No music",
+                option_type=jn_custom_music.JNMusicOptionTypes.no_music,
+                file_name=None
+            ))
+
+            success = True
+
+    if not success:
+        # TODO: Dialogue
+
+        return
+
+    else:
+        $ chosen_quip = renpy.substitute(random.choice([
+            "You wanna put something else on?{w=0.2} You got it!",
+            "You better play something good,{w=0.2} [player]!",
+            "You wanna play something?{w=0.2} Sure!",
+            "Some different music?{w=0.2} {i}Now{/i} we're talking!",
+            "Another track?{w=0.2} Sure thing!",
+            "You wanna play something else?{w=0.2} Go for it!",
+            "Huh?{w=0.2} What did you have in mind,{w=0.2} [player]?"
+        ]))
+
+        show zom_cuddle open open
+        n "[chosen_quip]"
+
+    show zom_cuddle open closed
+    call screen custom_music_menu(custom_music_options)
+
+    if not _return:
+        return
+
+    if _return.option_type == jn_custom_music.JNMusicOptionTypes.no_music:
+        $ music_quip = renpy.substitute(random.choice([
+            "Just quiet for now,{w=0.2} huh?",
+            "Not in the mood,{w=0.2} [player]?{w=0.2} No worries!",
+            "'Kay!{w=0.2} I'll just turn that off...",
+            "Alright!{w=0.2} Let me get that for you real quick...",
+            "Sure thing!{w=0.2} Let me just get that for you...",
+            "No worries!{w=0.2} Just give me a sec...",
+        ]))
+        show zom_cuddle open open
+        n "[music_quip]"
+
+        show zom_cuddle open closed
+        $ music_title = "No music"
+
+        stop music fadeout 2
+        $ jnPause(2)
+
+        show zom_cuddle open open
+        n "There you go, [player]!{w=2}{nw}"
+        
+        if persistent.jn_random_music_enabled:
+            # Stop playing random music, if enabled
+            $ persistent.jn_random_music_enabled = False
+            n "Oh{w=0.2} -{w=0.50}{nw}" 
+
+            show zom_cuddle open cat
+            extend 3kchbgsbl " and I'll stop switching around the music too.{w=2}{nw}"
+
+    elif _return.option_type == jn_custom_music.JNMusicOptionTypes.random:
+
+        $ available_custom_music = jn_utils.getAllDirectoryFiles(
+            path=jn_custom_music.CUSTOM_MUSIC_DIRECTORY,
+            extension_list=jn_utils.getSupportedMusicFileExtensions()
+        )
+
+        # Play a random track
+        $ chosen_question_quip = renpy.substitute(random.choice([
+            "Oho?{w=0.2} You want me to pick?",
+            "Huh?{w=0.2} You want me to choose something?",
+            "Hmm?{w=0.2} You want me to pick?",
+            "Oh?{w=0.2} You want me to choose something to play?",
+            "Eh?{w=0.2} Is it my turn to pick?"
+        ]))
+        show zom_cuddle open open
+        n "[chosen_question_quip]"
+
+        $ chosen_answer_quip = renpy.substitute(random.choice([
+            "Sure!",
+            "Sure,{w=0.2} why not!",
+            "Can do!",
+            "Heh.{w=0.2} Leave it to me,{w=0.2} [player]!",
+            "Ehehe.{w=0.2} About time too,{w=0.2} [player]!",
+            "Okie-dokie,{w=0.2} [player]!",
+            "Finally!{w=0.2} Ahaha.",
+            "{i}Now{/i} we're talking!"
+        ]))
+        show zom_cuddle open cat
+        n "[chosen_answer_quip]"
+
+        show zom_cuddle open closed
+
+        stop music fadeout 2
+        $ jnPause(2)
+
+        $ chosen_search_quip = renpy.substitute(random.choice([
+            "Now,{w=0.2} let's see...",
+            "Let me take a look...",
+            "Alright,{w=0.2} what have we got...",
+            "Oh!{w=0.2} How about this?",
+            "Let's see here...",
+            "Let's see..."
+        ]))
+        show zom_cuddle open pursed
+        n "[chosen_search_quip]{w=2}{nw}"
+
+        # If we have more than one track, we can make sure the new chosen track isn't the same as the current one
+        if len(available_custom_music) > 1:
+            $ music_title = random.choice(filter(lambda track: (jn_custom_music._now_playing not in track), available_custom_music))[0]
+            $ renpy.play(filename=jn_custom_music.getMusicFileRelativePath(file_name=music_title, is_custom=True), channel="music", fadein=2)
+            $ jnPause(2)
+
+        $ chosen_done_quip = renpy.substitute(random.choice(jn_custom_music._NATSUKI_PICK_MUSIC_DONE_QUIPS))
+        show zom_cuddle open open
+        n "[chosen_done_quip]{w=2}{nw}"
+
+        show zom_cuddle open closed
+
+        $ jn_custom_music._now_playing = music_title
+        $ renpy.notify("Now playing: {0}".format(jn_custom_music._now_playing.split(".")[0]))
+
+    elif _return.option_type == jn_custom_music.JNMusicOptionTypes.location:
+        $ music_quip = renpy.substitute(random.choice([
+            "Whatever works,{w=0.2} huh?",
+            "You got it!",
+            "Well,{w=0.2} you're the boss!",
+            "Just the usual,{w=0.2} huh?{w=0.2} Sure thing!",
+            "Sure thing!{w=0.2} Just give me a sec...",
+        ]))
+        show zom_cuddle open open
+        n "[music_quip]"
+
+        show zom_cuddle open closed
+
+        stop music fadeout 2
+        $ jnPause(2)
+
+        $ renpy.play(
+            filename=jn_custom_music.getMusicFileRelativePath(
+                file_name=main_background.location.getCurrentTheme(),
+                is_custom=False),
+            channel="music",
+            fadein=2)
+
+        $ chosen_done_quip = renpy.substitute(random.choice(jn_custom_music._NATSUKI_PICK_MUSIC_DONE_QUIPS))
+
+        show zom_cuddle open open
+        n "[chosen_done_quip]{w=2}{nw}"
+
+        show zom_cuddle open closed
+
+    elif _return is not None:
+        show zom_cuddle open open
+        n "You got it!{w=2}{nw}"
+
+        show zom_cuddle open closed
+
+        stop music fadeout 2
+        $ jnPause(2)
+
+        $ renpy.play(
+            filename=jn_custom_music.getMusicFileRelativePath(
+                file_name=_return.file_name,
+                is_custom=_return.option_type == jn_custom_music.JNMusicOptionTypes.custom),
+            channel="music",
+            fadein=2)
+
+        $ chosen_done_quip = renpy.substitute(random.choice(jn_custom_music._NATSUKI_PICK_MUSIC_DONE_QUIPS))
+        show zom_cuddle open open
+        n "[chosen_done_quip]{w=2}{nw}"
+
+        show zom_cuddle open closed
+
+        $ jn_custom_music._now_playing = _return.display_prompt
+        $ renpy.notify("Now playing: {0}".format(_return.display_prompt))
+
+    $ jn_custom_music._last_music_option = _return.display_prompt
+    
+    return
+    
+
