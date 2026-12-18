@@ -1,8 +1,11 @@
 # Our persistent dictionary for this submod
 default persistent._zom_cuddle_suki = {
-    "natsuki_has_cuddled": False,
     "minutes_cuddled": 0.0,
     "kiss_count": 0,
+    "first_cuddle": None,
+    "sessions": 0,
+    "avg_session_length": 0.0,
+    "seen_kiss_unlock": False
 }
 
 init 100 python in zom_cuddle:
@@ -22,7 +25,7 @@ init 100 python in zom_cuddle:
     from store import jn_custom_music
     from store import config
 
-    _CONFIG_VER = "0.6.0"
+    _CONFIG_VER = "0.8.6"
 
     # Errors
     _START_TIME_ERROR = (
@@ -40,14 +43,6 @@ init 100 python in zom_cuddle:
     #######################
     # DEBUG VARIABLES     #
     #######################
-
-    # If set to True, conditions will check debug variables instead of Persistent variables
-    # Persistent will still be updated normally
-    DEBUG_MODE = True
-
-    DEBUG_HAS_CUDDLED = True
-
-    DEBUG_MINUTES_CUDDLED = 65
 
     # If persistent variables will be logged after each cuddle session
     DEBUG_LOGGING = False
@@ -76,13 +71,23 @@ init 100 python in zom_cuddle:
         Management class for cuddle variables
         """
         def __init__(self):
+            self.natsuki_has_cuddled = False
             self.last_outfit = None
             self.cuddle_start_time = None
             self.player_already_stayed = False
             self.headpats_active = False
+            self.kisses_unlocked = False
 
             self.kisses_this_session = 0
             self.consecutive_kisses_this_run = 0
+
+            # natsuki_has_cuddled conditional
+            if persistent._zom_cuddle_suki.get("sessions") >= 1:
+                self.natsuki_has_cuddled = True
+
+            # kisses_unlocked conditional
+            if persistent._zom_cuddle_suki.get("seen_kiss_unlock"):
+                self.kisses_unlocked = True
 
         ###########################
         # SESSION CONTROLLERS     #
@@ -95,6 +100,13 @@ init 100 python in zom_cuddle:
             self.cuddle_start_time = time.time()
             self.kisses_this_session = 0
             self.consecutive_kisses_this_run = 0
+
+            # If we don't have a first cuddle time, set it to right now
+            if persistent._zom_cuddle_suki.get("first_cuddle") is None:
+                persistent._zom_cuddle_suki["first_cuddle"] = datetime.datetime.now()
+
+            # Increment our session counter
+            persistent._zom_cuddle_suki["sessions"] += 1
 
         def session_end(self):
             """
@@ -133,17 +145,38 @@ init 100 python in zom_cuddle:
             # Adds the duration to the persistent variable
             persistent._zom_cuddle_suki["minutes_cuddled"] += cuddle_duration_minutes
 
-            # Set our "has_cuddled" variable to true if it isn't already
-            if not persistent._zom_cuddle_suki["natsuki_has_cuddled"]:
-                persistent._zom_cuddle_suki["natsuki_has_cuddled"] = True
+            avg_session = persistent._zom_cuddle_suki.get("avg_session_length")
+            # Calculate our avg session length
+            if persistent._zom_cuddle_suki.get("avg_session_length") is not None:
+                minutes_cuddled = persistent._zom_cuddle_suki.get("minutes_cuddled")
+                sessions = persistent._zom_cuddle_suki.get("sessions")
 
-            has_cuddled = persistent._zom_cuddle_suki["natsuki_has_cuddled"]
-            minutes_cuddled = persistent._zom_cuddle_suki["minutes_cuddled"]
-            kiss_count = persistent._zom_cuddle_suki["kiss_count"]
+                if store.ACTIVE_MIGRATE_CYS:
+                    while avg_session > 10.0:
+                        sessions += 1
+
+                        avg_session = round((minutes_cuddled / sessions), 2)
+
+                    persistent._zom_cuddle_suki["sessions"] = sessions
+
+                avg_session_length = round((minutes_cuddled / sessions), 2)
+
+                persistent._zom_cuddle_suki["avg_session_length"] = avg_session_length
+
+            #############
+            # Debug Log #
+            #############
+
+            minutes_cuddled = persistent._zom_cuddle_suki.get("minutes_cuddled")
+            kiss_count = persistent._zom_cuddle_suki.get("kiss_count")
+            first_cuddle = (persistent._zom_cuddle_suki.get("first_cuddle")).isoformat()
+            sessions = persistent._zom_cuddle_suki.get("sessions")
+            avg_session_length = persistent._zom_cuddle_suki.get("avg_session_length")
+            kisses_unlocked = SUKI.kisses_unlocked
 
             if DEBUG_LOGGING:
                 jn_utils.log(
-                    "Has Cuddled: {0}, Total Cuddled: {1}, Kiss Count {2}".format(has_cuddled, minutes_cuddled, kiss_count)
+                    "Total Cuddled: {0}, Kiss Count: {1}, First Cuddle: {2}, Sessions: {3}, Avg Session: {4}, Kiss Unlocked: {5}".format(minutes_cuddled, kiss_count, first_cuddle, sessions, avg_session_length, kisses_unlocked)
                 )
 
         ###########################
@@ -200,6 +233,13 @@ init 100 python in zom_cuddle:
             Resets the consecutive kiss counter
             """
             self.consecutive_kisses_this_run = 0
+
+        def set_kiss_unlocked(self):
+            """
+            Unlocks the kiss feature
+            """
+            persistent._zom_cuddle_suki["seen_kiss_unlock"] = True
+            self.kisses_unlocked = True
 
         ###########################
         # HEADPAT CONTROLLERS     #
@@ -345,18 +385,14 @@ init 100 python in zom_cuddle:
         clean_weather_change
     )
 
-    # We make our own music variables here to avoid modifying vanilla vars, this technically adds a bug
-    # but makes sure there are no possible compatability issues.
-    _now_playing = None
-
     def clean_random_music_change():
         """
         Clened up version of vanilla random music change, with quips and other fluff removed.
         """
-        global _now_playing
 
+        # Skip random music if a playlist is active
         if "jn_music_playlists" in globals():
-            if jn_music_playlists.active:
+            if getattr(store.jn_music_playlists, "active", False):
                 return
 
         if not jn_random_music.getRandomMusicPlayable():
@@ -370,16 +406,35 @@ init 100 python in zom_cuddle:
         if len(available_custom_music) < 2:
             return
 
-        music_title = random.choice(filter(lambda track: (_now_playing not in track), available_custom_music))[0]
+        music_title = random.choice(filter(lambda track: (jn_custom_music._now_playing not in track), available_custom_music))[0]
 
         renpy.play(filename=jn_custom_music.getMusicFileRelativePath(file_name=music_title, is_custom=True), channel="music", fadein=2)
-        _now_playing = music_title
-        renpy.notify("Now playing: {0}".format(_now_playing.split(".")[0]))
+        jn_custom_music._now_playing = music_title
+        renpy.notify("Now playing: {0}".format(jn_custom_music._now_playing.split(".")[0]))
+
+        jn_custom_music._last_music_option = jn_custom_music.JNMusicOptionTypes.random
 
         return
 
     QUARTER_HOUR_CHECK.register_time_check_action(
         clean_random_music_change
+    )
+
+    def check_unlocks():
+        if not SUKI.kisses_unlocked:
+            this_session = (time.time() - SUKI.cuddle_start_time)
+            total_cuddle_time = persistent._zom_cuddle_suki.get("minutes_cuddled") + this_session
+
+            sessions = persistent._zom_cuddle_suki.get("sessions")
+
+            if (
+                sessions >= 3 and total_cuddle_time >= 45.0
+                or total_cuddle_time >= 60.0
+            ):
+                renpy.call("zom_cuddle_kiss_unlock")
+
+    MINUTE_CHECK.register_time_check_action(
+        check_unlocks
     )
 
     # Time check vars
@@ -397,10 +452,10 @@ init 100 python in zom_cuddle:
     #                                                 #
     # HEADPAT FUNCTIONS                               #
     #                                                 #
-    # Functions are essentially identicle to the      #
+    # Functions are essentially identical to the      #
     # ones in script-headpats.rpy                     #
-    # this way we can modify our active area          #
-    # without worrying about vanilla vars             #
+    # this way we can avoid modifying vanilla         #
+    # vars since we don't have to                     #
     #                                                 #
     ###################################################
 
@@ -428,11 +483,9 @@ init 100 python in zom_cuddle:
         global _cursor_in_active_area
         _cursor_in_active_area = is_active
 
-
-
 #####################################
 #                                   #
-# Image Defenitions                 #
+# Image Definitions                 #
 #                                   #
 #####################################
 
@@ -441,52 +494,52 @@ init 100 python in zom_cuddle:
 #######################
 
 # Eyes open, mouth closed
-image zom_cuddle open closed = "mod_assets/natsuki/cuddle/eyes_open_mouth_closed.png"
+image zom_cuddle open closed = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_closed.png"
 
 # Eyes open, mouth open
-image zom_cuddle open open = "mod_assets/natsuki/cuddle/eyes_open_mouth_open.png"
+image zom_cuddle open open = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_open.png"
 
 # Eyes closed, mouth closed
-image zom_cuddle closed closed = "mod_assets/natsuki/cuddle/eyes_closed_mouth_closed.png"
+image zom_cuddle closed closed = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_closed.png"
 
 # Eyes closed, mouth open
-image zom_cuddle closed open = "mod_assets/natsuki/cuddle/eyes_closed_mouth_open.png"
+image zom_cuddle closed open = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_open.png"
 
 #######################
 # Pooled Tears        #
 #######################
 
 # Eyes open w/ tears, mouth closed
-image zom_cuddle open closed tears = "mod_assets/natsuki/cuddle/eyes_open_mouth_closed_tears.png"
+image zom_cuddle open closed tears = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_closed_tears.png"
 
 # Eyes open w/ tears, mouth open
-image zom_cuddle open open tears = "mod_assets/natsuki/cuddle/eyes_open_mouth_open_tears.png"
+image zom_cuddle open open tears = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_open_tears.png"
 
 # Eyes closed w/ tears, mouth closed
-image zom_cuddle closed closed tears = "mod_assets/natsuki/cuddle/eyes_closed_mouth_closed_tears.png"
+image zom_cuddle closed closed tears = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_closed_tears.png"
 
 # Eyes closed w/ tears, mouth open
-image zom_cuddle closed open tears = "mod_assets/natsuki/cuddle/eyes_closed_mouth_open_tears.png"
+image zom_cuddle closed open tears = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_open_tears.png"
 
 #######################
 # Cat Smug            #
 #######################
 
 # Eyes open, mouth smug
-image zom_cuddle open cat = "mod_assets/natsuki/cuddle/eyes_open_mouth_cat.png"
+image zom_cuddle open cat = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_cat.png"
 
 # Eyes closed, mouth smug
-image zom_cuddle closed cat = "mod_assets/natsuki/cuddle/eyes_closed_mouth_cat.png"
+image zom_cuddle closed cat = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_cat.png"
 
 #######################
 # Pursed              #
 #######################
 
 # Eyes open, mouth pursed
-image zom_cuddle open pursed = "mod_assets/natsuki/cuddle/eyes_open_mouth_pursed.png"
+image zom_cuddle open pursed = "mod_assets/natsuki/zom_cuddle/eyes_open_mouth_pursed.png"
 
 # Eyes closed, mouth pursed
-image zom_cuddle closed pursed = "mod_assets/natsuki/cuddle/eyes_closed_mouth_pursed.png"
+image zom_cuddle closed pursed = "mod_assets/natsuki/zom_cuddle/eyes_closed_mouth_pursed.png"
 
 #######################
 # Headpats Popup      #
@@ -694,7 +747,16 @@ screen zom_cuddle_ui():
         # I'm not smart enough to get this to work with music playlists D:
         # Safely checks if the music playlists submod is installed and active
         # If it is not, we show the music button
-        if not getattr(jn_music_playlists, "active", False):
+        if "jn_music_playlists" in globals():
+            if not getattr(jn_music_playlists, "active", False):
+                textbutton _("Music"):
+                    style "hkbd_option"
+                    action [
+                        Function(renpy.call, "zom_cuddle_music_menu"),
+                        SensitiveIf(zom_cuddle.UI_MANAGER.music_enabled)
+                    ]
+
+        else:
             textbutton _("Music"):
                 style "hkbd_option"
                 action [
@@ -703,9 +765,7 @@ screen zom_cuddle_ui():
                 ]
 
         if (
-            persistent._zom_cuddle_suki.get("minutes_cuddled") >= 60
-            or zom_cuddle.DEBUG_MODE
-            and zom_cuddle.DEBUG_MINUTES_CUDDLED >=60
+            zom_cuddle.SUKI.kisses_unlocked
         ):
             if zom_cuddle.UI_MANAGER.consecutive_kiss:
                 textbutton _("Kiss"):
@@ -741,30 +801,21 @@ screen zom_cuddle_headpats():
 label zom_cuddle_start:
     $ player_initial = jn_utils.getPlayerInitial()
     $ zom_cuddle_time = persistent._zom_cuddle_suki.get("minutes_cuddled")
-    $ zom_has_cuddled = persistent._zom_cuddle_suki.get("natsuki_has_cuddled")
 
     $ chosen_tease = jn_utils.getRandomTease()
 
     $ zom_cuddle.SUKI.save_outfit()
 
     # Beware, these if statements could be classified as a war crime
-    # (This is only temporary please dont kill me :D)
-    if (
-        ((zom_has_cuddled and zom_cuddle_time >=60)
-        and not (zom_cuddle.DEBUG_MODE and not zom_cuddle.DEBUG_HAS_CUDDLED and zom_cuddle.DEBUG_MINUTES_CUDDLED < 60))
-        or (zom_cuddle.DEBUG_MODE and zom_cuddle.DEBUG_HAS_CUDDLED and zom_cuddle.DEBUG_MINUTES_CUDDLED >= 60)
-    ):
+    # (This is only temporary :D)
+    if zom_cuddle.SUKI.natsuki_has_cuddled and zom_cuddle_time >= 60.0:
         n 4kwmbgl "I was wondering when you were gonna ask."
         n 5kwmssl "You sure {i}love{/i} cuddling with me,{w=0.67}{nw}"
         extend 5klldvl " don't you?"
         n 2kwmbgl "Just let me get changed first,{w=0.5}{nw}"
         extend 2uwlcsl " 'kay?"
 
-    elif (
-        (zom_has_cuddled
-        and not (zom_cuddle.DEBUG_MODE and not zom_cuddle.DEBUG_HAS_CUDDLED))
-        or (zom_cuddle.DEBUG_MODE and zom_cuddle.DEBUG_HAS_CUDDLED)
-    ):
+    elif zom_cuddle.SUKI.natsuki_has_cuddled:
         n 1kslsmf "..."
         n 1knmssf "A-{w=0.2}alright."
         n 5ktrdvf "If you really want to...{w=0.75}{nw}"
@@ -779,7 +830,7 @@ label zom_cuddle_start:
         n 2ccsunfsbl "..."
         n 2fcsupfsbl "Ugh...{w=0.3}{nw}"
         extend 2cdremf " f{w=0.2}-fine!"
-        n 5cwmemf "Only because it is you,{w=0.2} okay?"
+        n 5cwmemf "Only because it's you,{w=0.2} okay?"
         n 4cdlnvl "I-{w=0.2}I'm just gonna put on something more comfortable first-!"
 
     show black zorder JN_BLACK_ZORDER with Dissolve(0.5)
@@ -794,11 +845,9 @@ label zom_cuddle_start:
     play audio clothing_ruffle
 
     $ jnPause(1)
-    if zom_has_cuddled:
-        n "N-{w=0.2}no peeking!{w=0.75} Ehehe..."
-    
-    else:
-        n "N-{w=0.2}no peeking!{w=0.75} Hmph..."
+
+    $ cuddle_descriptor = "Ehehe" if zom_cuddle.SUKI.natsuki_has_cuddled else "Hmph"
+    n "N-{w=0.2}no peeking!{w=0.75} [cuddle_descriptor]..."
 
     $ jnPause(1)
     $ zom_cuddle.SUKI.wear_cuddle_outfit()
@@ -809,11 +858,7 @@ label zom_cuddle_start:
     show natsuki 5kwmnvl
     hide black with Dissolve(0.5)
 
-    if (
-        (zom_has_cuddled
-        and not (zom_cuddle.DEBUG_MODE and not zom_cuddle.DEBUG_HAS_CUDDLED))
-        or (zom_cuddle.DEBUG_MODE and zom_cuddle.DEBUG_HAS_CUDDLED)
-    ):
+    if zom_cuddle.SUKI.natsuki_has_cuddled:
         n 4klrdvf "..."
         n 5kwmssf "Well...?{w=0.5}{nw}"
         extend 4kwmcsf " What are you waiting for?"
@@ -844,7 +889,7 @@ label zom_cuddle_start:
     # This starts the cuddle session so we can track and record how long it took
     $ zom_cuddle.SUKI.session_start()
 
-    if not zom_has_cuddled or (zom_cuddle.DEBUG_MODE and not zom_cuddle.DEBUG_HAS_CUDDLED):
+    if not zom_cuddle.SUKI.natsuki_has_cuddled:
         $ chosen_endearment = jn_utils.getRandomEndearment()
 
         show zom_cuddle tearing up
@@ -854,7 +899,7 @@ label zom_cuddle_start:
         n "S-{w=0.2}sorry..."
 
         show zom_cuddle closed open tears
-        n "I don't know why i'm getting so worked up."
+        n "I don't know why I'm getting so worked up."
 
         show zom_cuddle open closed tears
         n "..."
@@ -910,10 +955,14 @@ label zom_cuddle_start:
         $ jnPause(6)
 
         show zom_cuddle open pursed
-        n "Y-{w=0.34}you can let me know when you wanna stop..."
+        n "Y-{w=0.2}you can let me know when you wanna stop..."
 
         show zom_cuddle open open
-        n "I might choose to keep you in my arms though,{w=0.99} ehehe!"
+        n "I might choose to keep you in my arms though."
+
+    # A little hacky, but this stops a minute check from happening immedietly
+    # Now pending unlocks wont immedietly start the second we reach the main loop
+    $ zom_cuddle.last_cuddle_minute_check = datetime.datetime.now()
 
     show screen zom_cuddle_headpats
     show zom_cuddle idle default
@@ -966,9 +1015,11 @@ label zom_cuddle_loop:
         $ jnPause(0.75)
         hide zom_cuddle_headpats_popup
 
-        # TODO: ADD DIALOGUE
+        # TODO: ADD DIALOGUE?
 
     # If the mouse position has not changed or is not in the active area, we increment _no_headpats_count
+    # TODO: Why is _no_headpats_count outside the SUKI class, who coded this shit
+    # (spoiler alert, it was me)
     elif zom_cuddle.SUKI.headpats_active:
         $ zom_cuddle._no_headpats_count += 1
 
@@ -991,7 +1042,7 @@ label zom_cuddle_menu:
 
     show zom_cuddle idle wait
     menu:
-        n "What's up?"
+        n "...{w=0.5}Is everything alright...?"
 
         "Let's stop now.":
             # Random 1 in 4 chance for her to ask the player to stay, as long as she hasn't already asked
@@ -1030,7 +1081,7 @@ label zom_cuddle_menu:
                         n "F-{w=0.2}fine."
 
                         show zom_cuddle open cat
-                        n "But you're holding me for twice as long next time to make up for it."
+                        n "But you're holding me for twice as long next time."
 
             elif (random.choice([True, False])):
                 show zom_cuddle open pursed
@@ -1061,7 +1112,22 @@ label zom_cuddle_menu:
             jump zom_cuddle_end
 
         "Nothing.":
-            pass
+            $ tsundere_descriptor = random.choice([
+                None,
+                "Hmph.",
+                "Mmm.",
+                "Mm-hmm.",
+                "...Meanie.",
+                "That's better.",
+                "...{w=0.5} That's what I thought.",
+                "Good.{w=0.75} I'm not done.",
+                "Just checking...",
+                "That's what I like to hear."
+            ])
+
+            if tsundere_descriptor is not None:
+                show zom_cuddle open cat
+                n "[tsundere_descriptor]"
 
     show zom_cuddle idle default
 
@@ -1188,7 +1254,7 @@ label zom_cuddle_consecutive_kiss:
     $ random_kiss_sound = random.randint(0, 2)
 
     # Chance for different kiss sounds with slightly higher or lower pitch so the sound
-    # isn't repetative
+    # isn't repetitive
     if random_kiss_sound == 0:
         play audio "mod_assets/sfx/zom_cuddle/kiss_high.ogg"
 
@@ -1199,7 +1265,7 @@ label zom_cuddle_consecutive_kiss:
         play audio kiss
 
     # Here we re-enable the kiss button to be clicked again if she has been kissed 5 or less times
-    # in this consecitive kiss run
+    # in this consecutive kiss run
     $ jnPause(0.2)
     if zom_cuddle.SUKI.consecutive_kisses_this_run <= 6:
         $ zom_cuddle.UI_MANAGER.set_kiss_enabled(True)
@@ -1211,8 +1277,10 @@ label zom_cuddle_consecutive_kiss:
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
 
     # 1/4 chance for Natsuki to kiss the player an extra time
+    # This was previously uncapped, which means technically Natsuki could choose to kiss the player INFINITE times
+    # REALLY FUNNY but obviously had to go XD
     $ kiss_chance = random.randint(0, 3)
-    if kiss_chance == 0:
+    if kiss_chance == 0 and zom_cuddle.SUKI.consecutive_kisses_this_run <= 10:
         jump zom_cuddle_consecutive_kiss
 
     hide black with Dissolve(1)
@@ -1285,7 +1353,7 @@ label zom_cuddle_end:
 
     $ jnPause(1)
 
-    n "Let me get back into my other clothes then..."
+    n "Let me just change real quick..."
 
     $ jnPause(2.5)
     play audio clothing_ruffle
@@ -1306,14 +1374,75 @@ label zom_cuddle_end:
     $ Natsuki.resetLastIdleCall()
     jump ch30_loop
 
+label zom_cuddle_kiss_unlock:
+    $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
+    $ zom_cuddle.SUKI.set_active_headpats(False)
+
+    $ player_initial = jn_utils.getPlayerInitial()
+
+    show zom_cuddle open pursed
+    n "H-{w=0.2}hey..."
+
+    show zom_cuddle closed pursed
+    n "..."
+
+    show zom_cuddle open pursed
+    n "[player_initial]-{w=0.2}[player]?"
+
+    $ jnPause(2.5)
+
+    show zom_cuddle open cat
+    n "...{w=0.75}I'm just gonna go for it."
+
+    show zom_cuddle closed pursed
+    $ jnPause(1)
+
+    show black zorder JN_BLACK_ZORDER with Dissolve(1)
+    $ jnPause(1)
+
+    play audio kiss
+    $ jnPause(1)
+
+    show zom_cuddle closed closed tears
+    hide black with Dissolve(1.25)
+    $ jnPause(1)
+
+    show zom_cuddle open closed tears
+    n "I...{w=0.75} know we've already kissed before."
+
+    show zom_cuddle open open tears
+    n "But,{w=0.5} when you are this close to me..."
+
+    show zom_cuddle open closed tears
+    n "I don't know.{w=0.5} It feels...{w=1}{nw}"
+
+    show zom_cuddle closed closed tears
+    extend " different."
+
+    show zom_cuddle open closed
+    n "I love you [player]."
+
+    show zom_cuddle closed cat
+    n "Feel free to kiss me anytime."
+
+    $ zom_cuddle.SUKI.set_kiss_unlocked()
+
+    show zom_cuddle idle default
+    return
+
 # Man, I just keep stealing vanilla code, huh
-# (Im sorry its the easiest way to have my own custom dialogue and animations,
+# (Sorry, its the easiest way to have my own custom dialogue and animations,
 # while ALSO killing that damn music player)
 # TODO: Swap out vanilla dialogue
 label zom_cuddle_music_menu:
     $ zom_cuddle.UI_MANAGER.hide_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
+
+    # If we somehow get to this label with an active music playlist, return
+    if "jn_music_playlists" in globals():
+        if getattr(jn_music_playlists, "active", False):
+            return
 
     python:
         success = False
@@ -1435,10 +1564,10 @@ label zom_cuddle_music_menu:
         if persistent.jn_random_music_enabled:
             # Stop playing random music, if enabled
             $ persistent.jn_random_music_enabled = False
-            n "Oh{w=0.2} -{w=0.50}{nw}" 
+            n "Oh{w=0.2}-{w=0.50}{nw}" 
 
             show zom_cuddle open cat
-            extend 3kchbgsbl " and I'll stop switching around the music too.{w=2}{nw}"
+            extend " and I'll stop switching around the music too.{w=2}{nw}"
 
     elif _return.option_type == jn_custom_music.JNMusicOptionTypes.random:
 
