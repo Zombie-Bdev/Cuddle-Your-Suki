@@ -145,19 +145,10 @@ init 100 python in zom_cuddle:
             # Adds the duration to the persistent variable
             persistent._zom_cuddle_suki["minutes_cuddled"] += cuddle_duration_minutes
 
-            avg_session = persistent._zom_cuddle_suki.get("avg_session_length")
             # Calculate our avg session length
             if persistent._zom_cuddle_suki.get("avg_session_length") is not None:
                 minutes_cuddled = persistent._zom_cuddle_suki.get("minutes_cuddled")
                 sessions = persistent._zom_cuddle_suki.get("sessions")
-
-                if store.ACTIVE_MIGRATE_CYS:
-                    while avg_session > 10.0:
-                        sessions += 1
-
-                        avg_session = round((minutes_cuddled / sessions), 2)
-
-                    persistent._zom_cuddle_suki["sessions"] = sessions
 
                 avg_session_length = round((minutes_cuddled / sessions), 2)
 
@@ -390,9 +381,14 @@ init 100 python in zom_cuddle:
         Clened up version of vanilla random music change, with quips and other fluff removed.
         """
 
+        # You do not want to know how long it took me to figure this out
+        playlist_module = getattr(store, "jn_music_playlists", None)
+        if playlist_module is not None and getattr(playlist_module, "active", False):
+            return
+
         # Skip random music if a playlist is active
         if "jn_music_playlists" in globals():
-            if getattr(store.jn_music_playlists, "active", False):
+            if jn_music_playlists.active:
                 return
 
         if not jn_random_music.getRandomMusicPlayable():
@@ -414,9 +410,7 @@ init 100 python in zom_cuddle:
 
         jn_custom_music._last_music_option = jn_custom_music.JNMusicOptionTypes.random
 
-        return
-
-    QUARTER_HOUR_CHECK.register_time_check_action(
+    MINUTE_CHECK.register_time_check_action(
         clean_random_music_change
     )
 
@@ -748,7 +742,7 @@ screen zom_cuddle_ui():
         # Safely checks if the music playlists submod is installed and active
         # If it is not, we show the music button
         if "jn_music_playlists" in globals():
-            if not getattr(jn_music_playlists, "active", False):
+            if not jn_music_playlists.active:
                 textbutton _("Music"):
                     style "hkbd_option"
                     action [
@@ -1441,7 +1435,7 @@ label zom_cuddle_music_menu:
 
     # If we somehow get to this label with an active music playlist, return
     if "jn_music_playlists" in globals():
-        if getattr(jn_music_playlists, "active", False):
+        if jn_music_playlists.active:
             return
 
     python:
