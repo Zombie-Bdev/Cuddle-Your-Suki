@@ -239,7 +239,7 @@ init 100 python in zom_cuddle:
         def set_active_headpats(self, active):
             self.headpats_active = active
 
-            if self.headpats_active == False:
+            if not self.headpats_active:
                 config.mouse = None 
 
     SUKI = cuddle_manager()
@@ -1029,6 +1029,8 @@ label zom_cuddle_menu:
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
 
+    $ config.mouse = None
+
     $ chosen_tease = jn_utils.getRandomTease()
 
     show zom_cuddle idle wait
@@ -1102,6 +1104,9 @@ label zom_cuddle_menu:
 
             jump zom_cuddle_end
 
+        "I love you!":
+            call zom_cuddle_love_you
+
         "Nothing.":
             $ tsundere_descriptor = random.choice([
                 None,
@@ -1121,6 +1126,59 @@ label zom_cuddle_menu:
                 n "[tsundere_descriptor]"
 
     show zom_cuddle idle default
+
+    return
+
+label zom_cuddle_love_you:
+    $ random_response_index = random.randint(0, 3)
+    $ chosen_endearment = jn_utils.getRandomEndearment()
+    $ meaning_descriptor = random.choice([
+        "You mean the world to me.",
+        "This means everything to me.",
+        "This...{w=0.5} means a lot to me.",
+        "You mean so much to me.",
+        "You mean everything to me."
+    ])
+
+    if random_response_index == 0:
+        show zom_cuddle open open
+        n "I love you too,{w=0.2} [chosen_endearment]!"
+
+        show zom_cuddle closed closed
+        n "[meaning_descriptor]"
+
+    elif random_response_index == 1:
+        show zom_cuddle open closed
+        n "[player]..."
+
+        show zom_cuddle closed open tears
+        n "I...{w=0.2} love you.{w=0.5}{nw}"
+
+        show zom_cuddle open closed tears
+        extend " So much."
+
+        show zom_cuddle closed closed
+        n "[meaning_descriptor]"
+
+    elif random_response_index == 2:
+        show zom_cuddle closed cat
+        n "Ehehe."
+
+        show zom_cuddle open open
+        n "Love you too,{w=0.2} [chosen_endearment]~!"
+
+    else:
+        show zom_cuddle open open
+        n "Love you too,{w=0.2} [player]~!"
+
+        show zom_cuddle open closed
+        n "And...{w=0.75}{nw}"
+
+        show zom_cuddle closed closed
+        extend " Thanks."
+
+        show zom_cuddle open pursed
+        n "F-{w=0.2}for cuddling with me..."
 
     return
 
@@ -1267,10 +1325,10 @@ label zom_cuddle_consecutive_kiss:
 
     $ zom_cuddle.UI_MANAGER.set_kiss_enabled(False)
 
-    # 1/4 chance for Natsuki to kiss the player an extra time
+    # 1/3 chance for Natsuki to kiss the player an extra time
     # This was previously uncapped, which means technically Natsuki could choose to kiss the player INFINITE times
     # REALLY FUNNY but obviously had to go XD
-    $ kiss_chance = random.randint(0, 3)
+    $ kiss_chance = random.randint(0, 2)
     if kiss_chance == 0 and zom_cuddle.SUKI.consecutive_kisses_this_run <= 10:
         jump zom_cuddle_consecutive_kiss
 
@@ -1362,6 +1420,8 @@ label zom_cuddle_end:
     hide black with Dissolve(1)
 
     show screen hkb_overlay
+
+    $ Natsuki.calculatedAffinityGain()
 
     $ Natsuki.resetLastTopicCall()
     $ Natsuki.resetLastIdleCall()
@@ -1686,5 +1746,93 @@ label zom_cuddle_music_menu:
     $ jn_custom_music._last_music_option = _return.display_prompt
     
     return
+
+#########################
+#                       #
+# Rich Presence Support #
+#                       #
+#########################
+
+init 999 python in zom_cuddle:
+
+    import store
+
+    if (
+        getattr(store, "zom_presence_extensions", None) is not None
+        and getattr(store, "_fom_presence_config", None) is not None
+    ):
+        from store import zom_presence_extensions as extensions
+        from store import _fom_presence_config as config
+
+    # Config support is overkill, but you can use this as an example if you
+    # wish to add a config file to your submod
+
+    # Our owned labels for this submod
+    OWNED_LABELS = (
+        "zom_cuddle_start",
+        "zom_cuddle_loop",
+        "zom_cuddle_menu",
+        "zom_cuddle_love_you",
+        "zom_cuddle_kiss",
+        "zom_cuddle_consecutive_kiss",
+        "zom_cuddle_end",
+        "zom_cuddle_music_menu"
+    )
+
+    def get_cuddle_details_text(label):
+        # Gets our cuddle config
+        cuddle_config = config.get_config("cuddle")
+
+        # If we don't have a cuddle config, set it to the dummy config so it doesn't yell at us
+        # (This is so stupid I'm fixing this on the next big RPC update)
+        if cuddle_config is None:
+            cuddle_config = config.get_config("dummy")
+
+        # Checks if we are currently in one of our cuddle labels
+        if label in OWNED_LABELS:
+
+            # Checks the "enabled" bool from the cuddle config.
+            # defaults to True so if the user opts not to download the config, the
+            # presence still works.
+            if cuddle_config.get_bool("Presence", "Enabled", True):
+
+                # Return our details text from the config, or the fallback text if the config isn't found
+                # Simply return a string if you don't want config support
+                return cuddle_config.get_text("Cuddle", "Details", "Cuddling with their [rpc.natsuki_name]")
+
+        # Always return None if your conditions aren't met
+        return None
+
+    if getattr(store, "zom_presence_extensions", None) is not None:
+        extensions.register_custom_function(
+            callback = get_cuddle_details_text,
+            presence_type = "details",
+            priority = 100
+        )
+
+    def get_cuddle_large_image(label):
+        cuddle_config = config.get_config("cuddle")
+
+        # Whoever let me touch a coding IDE should be ashamed of themselves
+        if cuddle_config is None:
+            cuddle_config = config.get_config("dummy")
+
+        if label in OWNED_LABELS:
+            if cuddle_config.get_bool("Presence", "Enabled", True):
+
+                # We use get_value instead of get_text here since this string isn't meant to be substituted
+                return cuddle_config.get_value("Cuddle", "LargeImage", "natsuki_cuddle_default")
+
+        return None
+
+    if getattr(store, "zom_presence_extensions", None) is not None:
+        extensions.register_custom_function(
+            callback = get_cuddle_large_image,
+            presence_type = "large_image",
+            priority = 100
+        )
+
+        
+
     
 
