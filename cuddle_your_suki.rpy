@@ -386,11 +386,6 @@ init 100 python in zom_cuddle:
         if playlist_module is not None and getattr(playlist_module, "active", False):
             return
 
-        # Skip random music if a playlist is active
-        if "jn_music_playlists" in globals():
-            if jn_music_playlists.active:
-                return
-
         if not jn_random_music.getRandomMusicPlayable():
             return
 
@@ -410,7 +405,7 @@ init 100 python in zom_cuddle:
 
         jn_custom_music._last_music_option = jn_custom_music.JNMusicOptionTypes.random
 
-    MINUTE_CHECK.register_time_check_action(
+    QUARTER_HOUR_CHECK.register_time_check_action(
         clean_random_music_change
     )
 
@@ -866,6 +861,8 @@ label zom_cuddle_start:
         n 4kllpof "Just...{w=0.75}{nw}"
         extend 4fwmssf " get over here already,{w=0.5}{nw}"
         extend 5kwmnvf " d-{w=0.2}dummy."
+
+    hide screen hkb_overlay
 
     show black zorder JN_BLACK_ZORDER with Dissolve(1)
     show zom_cuddle closed closed zorder zom_cuddle.CUDDLE_ZORDER
@@ -1364,6 +1361,8 @@ label zom_cuddle_end:
     $ jnPause(2.5)
     hide black with Dissolve(1)
 
+    show screen hkb_overlay
+
     $ Natsuki.resetLastTopicCall()
     $ Natsuki.resetLastIdleCall()
     jump ch30_loop
@@ -1510,7 +1509,11 @@ label zom_cuddle_music_menu:
             success = True
 
     if not success:
-        # TODO: Dialogue
+        show zom_cuddle open pursed
+        n "Hey,{w=0.2} [player]?{w=0.3} Something went wrong,{w=0.2} I can't see the music."
+
+        show zom_cuddle open cat
+        n "See if you can take a look at the music folder when you get a chance!"
 
         return
 
