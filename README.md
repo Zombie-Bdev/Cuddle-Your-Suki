@@ -43,8 +43,19 @@ Show your favorite pink-haired tsundere just how much you love her <3
    - or put `cuddle_your_suki_v[version].rpy` into `game\submods`
    - then art assets go in `game\mod_assets\natsuki\zom_cuddle`
    - and sfx assets go in `game\mod_assets\sfx\zom_cuddle`
-4. Launch Just Natsuki
+4. Launch **Just Natsuki**
 5. Check the `extras` menu!
+
+>[!NOTE]
+>`cuddle.conf` is a completely optional file for my Discord Rich Presence submod.
+>
+> Cuddle presence will work without it, but if this file is included, you may modify
+> any of the cuddle presence details to your liking.
+>
+> All config files may be added, deleted, or modified while JN is running. No need to restart!
+
+1. Put `cuddle.conf` in `game\submods\discord_rpc\config\configs`, or any subfolder of your choosing under there.
+2. Start modifying values to your liking!
 
 ---
 ## Bug Reports
