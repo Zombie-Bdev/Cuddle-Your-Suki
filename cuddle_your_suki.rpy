@@ -108,6 +108,9 @@ init 100 python in zom_cuddle:
             # Increment our session counter
             persistent._zom_cuddle_suki["sessions"] += 1
 
+            if not self.natsuki_has_cuddled:
+                self.natsuki_has_cuddled = True
+
         def session_end(self):
             """
             Ends the cuddle session and updates persistent variables accordingly
