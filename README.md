@@ -36,7 +36,27 @@ Show your favorite pink-haired tsundere just how much you love her <3
 > **As always, when messing around with submods *please* back up your persistent, I beg of you**
 > > See how to back up your persistent [here](https://github.com/Just-Natsuki-Team/NatsukiModDev/wiki/04:-FAQ#can-i-back-up-my-save-data--how-do-i-find-my-persistent)
 
-see epic install guide here
+0. Back up your persistent. Do it.
+1. Download the latest **Release** from the sidebar
+2. Extract the `.zip` file
+3. Copy `game` into your `DDLC` folder
+   - or put `cuddle_your_suki_v[version].rpy` into `game\submods`
+   - then art assets go in `game\mod_assets\natsuki\zom_cuddle`
+   - and sfx assets go in `game\mod_assets\sfx\zom_cuddle`
+4. Launch Just Natsuki
+5. Check the `extras` menu!
+
+---
+## Bug Reports
+
+If you run into any issues, crashes or otherwise, please let me know! Make a bug report on this repo *or* reach me on discord: `@Zombie_B`
+
+Please include:
+- A traceback (if you got one)
+- What happened
+- What you were doing before it happened
+
+Again, bother me with bugs! I built the thing, and your help by reporting them is greatly appreciated!
 
 ---
 
