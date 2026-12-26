@@ -25,7 +25,7 @@ init 100 python in zom_cuddle:
     from store import jn_custom_music
     from store import config
 
-    _CONFIG_VER = "0.8.6"
+    _CONFIG_VER = "1.0.0"
 
     # Errors
     _START_TIME_ERROR = (
@@ -378,7 +378,7 @@ init 100 python in zom_cuddle:
 
     def clean_random_music_change():
         """
-        Clened up version of vanilla random music change, with quips and other fluff removed.
+        Cleaned up version of vanilla random music change, with quips and other fluff removed.
         """
 
         # You do not want to know how long it took me to figure this out
@@ -795,8 +795,6 @@ label zom_cuddle_start:
 
     $ zom_cuddle.SUKI.save_outfit()
 
-    # Beware, these if statements could be classified as a war crime
-    # (This is only temporary :D)
     if zom_cuddle.SUKI.natsuki_has_cuddled and zom_cuddle_time >= 60.0:
         n 4kwmbgl "I was wondering when you were gonna ask."
         n 5kwmssl "You sure {i}love{/i} cuddling with me,{w=0.67}{nw}"
@@ -951,8 +949,8 @@ label zom_cuddle_start:
         show zom_cuddle open open
         n "I might choose to keep you in my arms though."
 
-    # A little hacky, but this stops a minute check from happening immedietly
-    # Now pending unlocks wont immedietly start the second we reach the main loop
+    # This stops a minute check from happening immediately
+    # Now pending unlocks wont start the second we reach the main loop
     $ zom_cuddle.last_cuddle_minute_check = datetime.datetime.now()
 
     show screen zom_cuddle_headpats
@@ -960,6 +958,7 @@ label zom_cuddle_start:
     # FALL THROUGH
 
 label zom_cuddle_loop:
+    # Shows our cuddle ui only if it isn't already shown
     if not renpy.get_screen("zom_cuddle_ui"):
         $ zom_cuddle.UI_MANAGER.show_ui()
 
@@ -969,6 +968,7 @@ label zom_cuddle_loop:
     # TIME CHECKS         #
     #######################
 
+    # Time checks, very similar to the ones in ch30 but with our own custom funcs instead
     python:
         _cuddle_now = datetime.datetime.now()
 
@@ -990,6 +990,7 @@ label zom_cuddle_loop:
     # HEADPAT LOGIC       #
     #######################
 
+    # Headpats while cuddling! Because who could look at that face and *not* give her headpats :3
     $ current_mouse_position = renpy.get_mouse_pos()
     $ config.mouse = {"default": [("mod_assets/extra/headpats/headpats_active_cursor.png", 24, 24)]} if zom_cuddle._cursor_in_active_area else None
 
@@ -1006,10 +1007,8 @@ label zom_cuddle_loop:
         $ jnPause(0.75)
         hide zom_cuddle_headpats_popup
 
-        # TODO: ADD DIALOGUE?
-
     # If the mouse position has not changed or is not in the active area, we increment _no_headpats_count
-    # TODO: Why is _no_headpats_count outside the SUKI class, who coded this shit
+    # Why is _no_headpats_count outside the SUKI class, who coded this shit
     # (spoiler alert, it was me)
     elif zom_cuddle.SUKI.headpats_active:
         $ zom_cuddle._no_headpats_count += 1
@@ -1187,7 +1186,9 @@ label zom_cuddle_kiss:
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
 
-    # We increment the kiss count here early, since this label is left early
+    $ config.mouse = None
+
+    # We increment the kiss count here, since this label is left early
     # if we jump to zom_cuddle_consecutive_kiss
     $ zom_cuddle.SUKI.kiss()
 
@@ -1486,11 +1487,12 @@ label zom_cuddle_kiss_unlock:
 # Man, I just keep stealing vanilla code, huh
 # (Sorry, its the easiest way to have my own custom dialogue and animations,
 # while ALSO killing that damn music player)
-# TODO: Swap out vanilla dialogue
 label zom_cuddle_music_menu:
     $ zom_cuddle.UI_MANAGER.hide_ui()
     $ zom_cuddle.UI_MANAGER.set_buttons_enabled(False)
     $ zom_cuddle.SUKI.set_active_headpats(False)
+
+    $ config.mouse = None
 
     # If we somehow get to this label with an active music playlist, return
     if "jn_music_playlists" in globals():
@@ -1757,11 +1759,15 @@ init 999 python in zom_cuddle:
 
     import store
 
+    # Import only if rich presence is installed, check for our modules first
     if (
         getattr(store, "zom_presence_extensions", None) is not None
         and getattr(store, "_fom_presence_config", None) is not None
     ):
+        # Import for registering RPC functions
         from store import zom_presence_extensions as extensions
+
+        # Only needed if you want config support
         from store import _fom_presence_config as config
 
     # Config support is overkill, but you can use this as an example if you
@@ -1783,22 +1789,19 @@ init 999 python in zom_cuddle:
         # Gets our cuddle config
         cuddle_config = config.get_config("cuddle")
 
-        # If we don't have a cuddle config, set it to the dummy config so it doesn't yell at us
-        # (This is so stupid I'm fixing this on the next big RPC update)
-        if cuddle_config is None:
-            cuddle_config = config.get_config("dummy")
-
         # Checks if we are currently in one of our cuddle labels
         if label in OWNED_LABELS:
 
-            # Checks the "enabled" bool from the cuddle config.
-            # defaults to True so if the user opts not to download the config, the
-            # presence still works.
-            if cuddle_config.get_bool("Presence", "Enabled", True):
+            # If the config doesn't exist, we return the default value here
+            if cuddle_config is None:
+                return "Cuddling with their [rpc.natsuki_name]"
 
-                # Return our details text from the config, or the fallback text if the config isn't found
+            # Checks the "enabled" bool from the cuddle config.
+            if cuddle_config.get_bool("Presence", "Enabled"):
+
+                # Return our details text from the config
                 # Simply return a string if you don't want config support
-                return cuddle_config.get_text("Cuddle", "Details", "Cuddling with their [rpc.natsuki_name]")
+                return cuddle_config.get_text("Cuddle", "Details")
 
         # Always return None if your conditions aren't met
         return None
@@ -1813,15 +1816,14 @@ init 999 python in zom_cuddle:
     def get_cuddle_large_image(label):
         cuddle_config = config.get_config("cuddle")
 
-        # Whoever let me touch a coding IDE should be ashamed of themselves
-        if cuddle_config is None:
-            cuddle_config = config.get_config("dummy")
-
         if label in OWNED_LABELS:
+            if cuddle_config is None:
+                return "natsuki_cuddle_default"
+
             if cuddle_config.get_bool("Presence", "Enabled", True):
 
                 # We use get_value instead of get_text here since this string isn't meant to be substituted
-                return cuddle_config.get_value("Cuddle", "LargeImage", "natsuki_cuddle_default")
+                return cuddle_config.get_value("Cuddle", "LargeImage")
 
         return None
 
