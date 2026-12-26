@@ -875,9 +875,6 @@ label zom_cuddle_start:
 
     hide black with Dissolve(1)
 
-    # This starts the cuddle session so we can track and record how long it took
-    $ zom_cuddle.SUKI.session_start()
-
     if not zom_cuddle.SUKI.natsuki_has_cuddled:
         $ chosen_endearment = jn_utils.getRandomEndearment()
 
@@ -948,6 +945,9 @@ label zom_cuddle_start:
 
         show zom_cuddle open open
         n "I might choose to keep you in my arms though."
+
+    # This starts the cuddle session so we can track and record how long it took
+    $ zom_cuddle.SUKI.session_start()
 
     # This stops a minute check from happening immediately
     # Now pending unlocks wont start the second we reach the main loop
