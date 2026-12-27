@@ -25,7 +25,7 @@ init 100 python in zom_cuddle:
     from store import jn_custom_music
     from store import config
 
-    _CONFIG_VER = "1.0.0"
+    _CONFIG_VER = "1.0.02"
 
     # Errors
     _START_TIME_ERROR = (
@@ -863,7 +863,9 @@ label zom_cuddle_start:
         extend 4fwmssf " get over here already,{w=0.5}{nw}"
         extend 5kwmnvf " d-{w=0.2}dummy."
 
-    hide screen hkb_overlay
+    # PGC uses a different overlay menu, this should fix the vanilla overlay appearing under PGC's
+    if persistent._current_location == "classroom":
+        hide screen hkb_overlay
 
     show black zorder JN_BLACK_ZORDER with Dissolve(1)
     show zom_cuddle closed closed zorder zom_cuddle.CUDDLE_ZORDER
@@ -1423,7 +1425,9 @@ label zom_cuddle_end:
     $ jnPause(2.5)
     hide black with Dissolve(1)
 
-    show screen hkb_overlay
+    # PGC uses a different overlay menu, this should fix the vanilla overlay appearing under PGC's
+    if persistent._current_location == "classroom":
+        show screen hkb_overlay
 
     $ Natsuki.calculatedAffinityGain()
 
